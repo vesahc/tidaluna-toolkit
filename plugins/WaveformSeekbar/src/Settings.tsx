@@ -19,10 +19,10 @@ export const Settings = () => {
 					<>
 						Turn the keyboard cue and marker shortcuts on or off. With them on:
 						<br />
-						<b>M</b> adds a marker at the playhead; <b>1–9, 0</b> jump to cue slot 1–10; <b>Cmd/Ctrl+digit</b> set that slot at the playhead (clear it first with Shift+Backspace+digit to move it);
-						<b>Shift+Backspace+digit</b> clear that slot; <b>Alt+← / Alt+→</b> jump to the previous or next marker or cue.
+						<b>M</b> adds a marker at the playhead; <b>Alt (Option) + ← / →</b> jumps to the previous or next marker or cue; <b>1–9, 0</b> jump to cue slot 1–10; <b>Cmd (mac) / Ctrl (Win, Linux) + digit</b> set that slot at the playhead (clear it first with Shift+Backspace+digit to move it);
+						<b>Shift+Backspace+digit</b> clear that slot.
 						<br />
-						M, jump, set and Alt+arrows are rebindable under this plugin's shortcuts in Luna Settings; the delete chord is built in and cannot be rebound.
+						M, Alt+arrows, jump and set are rebindable under this plugin's shortcuts in Luna Settings; the delete chord is built in and cannot be rebound.
 					</>
 				}
 				checked={hotkeys}

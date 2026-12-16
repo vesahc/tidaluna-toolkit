@@ -596,6 +596,20 @@ function registerShortcuts() {
 		label: "Add a marker at the playhead",
 		action: () => (settings.hotkeys ? addMarkerAtPlayhead() : false),
 	});
+	// Jump between every marker and cue on the track. Alt+Arrow is the default because
+	// PlayerKeyScroller (the shift+arrow skip plugin) owns Shift+ArrowLeft/Right.
+	Shortcut.register(unloads, {
+		id: "waveform-seekbar.mark.prev",
+		keys: "Alt+ArrowLeft",
+		label: "Jump to previous marker or cue",
+		action: () => (settings.hotkeys ? jumpCheckpoint(-1) : false),
+	});
+	Shortcut.register(unloads, {
+		id: "waveform-seekbar.mark.next",
+		keys: "Alt+ArrowRight",
+		label: "Jump to next marker or cue",
+		action: () => (settings.hotkeys ? jumpCheckpoint(1) : false),
+	});
 	for (let slot = 1; slot <= 10; slot++) {
 		const key = keyForSlot(slot)!;
 		Shortcut.register(unloads, {
@@ -617,20 +631,6 @@ function registerShortcuts() {
 			action: () => (settings.hotkeys ? setCue(slot) : false),
 		});
 	}
-	// Jump between every marker and cue on the track. Alt+Arrow is the default because
-	// PlayerKeyScroller (the shift+arrow skip plugin) owns Shift+ArrowLeft/Right.
-	Shortcut.register(unloads, {
-		id: "waveform-seekbar.mark.prev",
-		keys: "Alt+ArrowLeft",
-		label: "Jump to previous marker or cue",
-		action: () => (settings.hotkeys ? jumpCheckpoint(-1) : false),
-	});
-	Shortcut.register(unloads, {
-		id: "waveform-seekbar.mark.next",
-		keys: "Alt+ArrowRight",
-		label: "Jump to next marker or cue",
-		action: () => (settings.hotkeys ? jumpCheckpoint(1) : false),
-	});
 }
 
 function onKeyDown(event: KeyboardEvent) {
