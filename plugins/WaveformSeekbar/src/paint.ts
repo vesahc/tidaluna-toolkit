@@ -46,11 +46,9 @@ export interface MarkerGlyph {
 export interface RailColors {
 	marker: string;
 	text: string;
-	/** Backing plate behind the waveform so the bars stay readable over TIDAL's dynamic footer. */
-	plate?: string;
 }
 
-export const DEFAULT_COLORS: RailColors = { marker: "#ffd166", text: "#ffffff", plate: "rgba(8, 12, 18, 0.25)" };
+export const DEFAULT_COLORS: RailColors = { marker: "#ffd166", text: "#ffffff" };
 
 /**
  * Bar colour for a loudness level 0..1, anchored on TidaLuna's own accent #31d8ff
@@ -145,15 +143,8 @@ export function paintRail(ctx: CanvasRenderingContext2D, options: PaintOptions):
 	const waveH = Math.max(1, height - labelBand);
 	const midY = Math.round(waveH / 2);
 
+	// Fully transparent: no backing plate, the waveform floats over TIDAL's footer as is
 	ctx.clearRect(0, 0, width, height);
-
-	// A soft dark plate behind everything: the footer background is album art and gradients,
-	// so the bars need a consistent floor to read against
-	ctx.fillStyle = colors.plate ?? DEFAULT_COLORS.plate!;
-	ctx.beginPath();
-	if (typeof ctx.roundRect === "function") ctx.roundRect(0, 0, width, height, 6);
-	else ctx.rect(0, 0, width, height);
-	ctx.fill();
 
 	if (columns === undefined || columns.length === 0) {
 		// Plain hairline fallback: no waveform (decode failed, video, or not read yet).
@@ -202,8 +193,11 @@ export function paintRail(ctx: CanvasRenderingContext2D, options: PaintOptions):
 				const labelWidth = ctx.measureText(label).width;
 				// Centred under the notch, along the bottom of the label band, kept clear of the times
 				const margin = elapsed !== undefined || remaining !== undefined ? 40 : 4;
-				const lx = Math.min(width - labelWidth - margin, Math.max(margin, x - labelWidth / 2));
-				ctx.fillText(label, lx, height - 2);
+				// If a long label cannot fit between the times, the times win and it is skipped
+				if (labelWidth <= width - margin * 2) {
+					const lx = Math.min(width - labelWidth - margin, Math.max(margin, x - labelWidth / 2));
+					ctx.fillText(label, lx, height - 2);
+				}
 			}
 			ctx.globalAlpha = 1;
 		});
