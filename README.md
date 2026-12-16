@@ -3,21 +3,18 @@
 Replaces TIDAL's plain seek bar with the track's own loudness shape, and adds **markers**
 and **cue points** per track.
 
-- **Waveform rail** — a 40 px band with a 14 px label strip below it, spanning the seek
-  bar's width and sitting above the seek bar row (growing up into the free space so it
-  ends just above the playback buttons), with a transparent background so it sits over
-  TIDAL's dynamic footer without a visible plate.
-  Bars are 1 px with 1 px gaps, mirrored about the centre; the loudness shape is 1200 RMS
-  buckets (~0.2 s each) so drum hits show. Colour is anchored on TidaLuna's accent
-  `#31d8ff`: quiet bars are light pastel cyan, loud bars deep saturated teal-cyan (lighter
-  for low power, darker for high power, as in DJ displays); unplayed bars use the same
-  colour at 45% alpha so playback visibly fills the rail in. The loudness is read from a
-  LOW-quality copy of the track in the background and cached per track ID, so second plays
-  are instant. Falls back to a hairline when a track has no waveform (video, decode
-  failure). TIDAL's whole seekbar row (track line and its time labels) is hidden while the
-  rail shows; the rail sits just under the playback buttons (the centre section lifts a few
-  px if needed to fit) and draws its own live elapsed/remaining times in the label band.
-  Everything TIDAL's is restored when the plugin unloads.
+- **Waveform rail** — a 40 px band with a 14 px label strip below it, centred on TIDAL's
+  seekbar row: TIDAL's own elapsed/remaining labels stay at the ends of the row and the
+  waveform is drawn between them. Bars are 1 px with 1 px gaps, mirrored about the centre;
+  the loudness shape is 1200 RMS buckets (~0.2 s each) so drum hits show. Colour is
+  anchored on TidaLuna's accent `#31d8ff`: quiet bars are light pastel cyan, loud bars deep
+  saturated teal-cyan (lighter for low power, darker for high power, as in DJ displays);
+  unplayed bars use the same colour at 45% alpha so playback visibly fills the rail in.
+  The loudness is read from a LOW-quality copy of the track in the background and cached
+  per track ID, so second plays are instant. Falls back to a hairline when a track has no
+  waveform (video, decode failure). TIDAL's track line and fill are hidden while the rail
+  shows, the playback controls row is lifted just enough to clear the rail, and everything
+  is restored when the plugin unloads.
 - **Cue slots** — ten per track, one per number key. Setting a cue never overwrites an
   occupied slot: clear it first (`Shift`+`Backspace`+digit) to move it.
 - **Markers and cues on the rail** — each cue slot and marker draws a faint 1 px hairline
