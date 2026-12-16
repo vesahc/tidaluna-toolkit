@@ -65,6 +65,19 @@ export function powerColor(level: number, played: boolean): string {
 	return `hsl(${hue}, ${saturation}%, ${lightness}%)`;
 }
 
+export type RailColorMode = "power" | "flat" | "mono";
+
+/** Bar colour for the chosen colour mode. */
+export function barColor(level: number, played: boolean, mode: RailColorMode = "power"): string {
+	if (mode === "flat") return played ? "hsl(191, 100%, 60%)" : "hsla(191, 100%, 60%, 0.35)";
+	if (mode === "mono") {
+		const v = Math.min(1, Math.max(0, Number.isFinite(level) ? level : 0));
+		const l = Math.round(55 + 30 * v);
+		return played ? `hsl(0, 0%, ${l}%)` : `hsla(0, 0%, ${l}%, 0.4)`;
+	}
+	return powerColor(level, played);
+}
+
 /** How many bars fit in `width` px. */
 export function columnCount(width: number, barWidth = BAR_WIDTH, gap = BAR_GAP): number {
 	return Math.max(0, Math.floor((width + gap) / (barWidth + gap)));
@@ -134,11 +147,12 @@ export interface PaintOptions {
 	elapsed?: string;
 	/** Remaining time shown at the right of the label band, e.g. "-3:18". */
 	remaining?: string;
+	colorMode?: RailColorMode;
 }
 
 /** Paint the rail. Cheap enough to call per frame: bars are plain fillRects. */
 export function paintRail(ctx: CanvasRenderingContext2D, options: PaintOptions): void {
-	const { width, height, columns, playedFrac, markers, hoverFrac = null, hoverMarker, revealLabels = false, labelBand = 0, elapsed, remaining } = options;
+	const { width, height, columns, playedFrac, markers, hoverFrac = null, hoverMarker, revealLabels = false, labelBand = 0, elapsed, remaining, colorMode = "power" } = options;
 	const colors = { ...DEFAULT_COLORS, ...options.colors };
 	const waveH = Math.max(1, height - labelBand);
 	const midY = Math.round(waveH / 2);
@@ -148,16 +162,16 @@ export function paintRail(ctx: CanvasRenderingContext2D, options: PaintOptions):
 
 	if (columns === undefined || columns.length === 0) {
 		// Plain hairline fallback: no waveform (decode failed, video, or not read yet).
-		ctx.fillStyle = powerColor(0.2, false);
+		ctx.fillStyle = barColor(0.2, false, colorMode);
 		ctx.fillRect(0, midY, width, 1);
-		ctx.fillStyle = powerColor(0.6, true);
+		ctx.fillStyle = barColor(0.6, true, colorMode);
 		ctx.fillRect(0, midY, width * playedFrac, 1);
 	} else {
 		const bars = barsFor(columns, width, waveH);
 		for (let c = 0; c < bars.length; c++) {
 			const bar = bars[c]!;
 			const played = bar.x + bar.width / 2 <= width * playedFrac;
-			ctx.fillStyle = powerColor(columns[c] ?? 0, played);
+			ctx.fillStyle = barColor(columns[c] ?? 0, played, colorMode);
 			ctx.fillRect(bar.x, bar.y, bar.width, bar.height);
 		}
 	}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BAR_GAP, BAR_WIDTH, MIN_BAR_HEIGHT, barsFor, columnCount, fractionAtX, markIndexAtX, markerX, powerColor } from "./paint.ts";
+import { BAR_GAP, BAR_WIDTH, MIN_BAR_HEIGHT, barColor, barsFor, columnCount, fractionAtX, markIndexAtX, markerX, powerColor } from "./paint.ts";
 
 test("columnCount fits bars and gaps in the width", () => {
 	assert.equal(columnCount(300, 2, 1), 100);
@@ -69,6 +69,15 @@ test("powerColor is a TidaLuna cyan ramp: light for quiet, dark and saturated fo
 	// out-of-range levels clamp rather than throw
 	assert.equal(powerColor(5, true), powerColor(1, true));
 	assert.equal(powerColor(Number.NaN, true), powerColor(0, true));
+});
+
+test("barColor modes: flat accent and monochrome stay within their palettes", () => {
+	assert.equal(barColor(0.5, true, "flat"), "hsl(191, 100%, 60%)");
+	assert.ok(barColor(0.5, false, "flat").startsWith("hsla(191"));
+	assert.equal(barColor(0, true, "mono"), "hsl(0, 0%, 55%)");
+	assert.equal(barColor(1, true, "mono"), "hsl(0, 0%, 85%)");
+	assert.equal(barColor(0.5, true), barColor(0.5, true, "power"));
+	assert.ok(barColor(0.5, false, "mono").startsWith("hsla(0, 0%"));
 });
 
 test("markerX sits on the pixel grid and clamps to the rail", () => {
