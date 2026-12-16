@@ -21,7 +21,7 @@ import {
 import { fetchTrackGenresV2 } from "./genres";
 import { marksStore, metaStore, notifyMarksChanged, subscribeMarks, viewsStore } from "./marksStore";
 import { PlaylistDialog } from "./PlaylistDialog";
-import { addView, newViewId, normalizeViews, removeView, viewName, type SavedView } from "./views";
+import { addView, isPinned, newViewId, normalizeViews, pinTrack, removeView, viewName, type SavedView } from "./views";
 
 export interface MarkedTracksProps {
 	/** Play a track, optionally jumping to `time` (seconds) once it starts. */
@@ -194,6 +194,16 @@ const styles = {
 		font: "inherit",
 		fontSize: 12,
 	} as React.CSSProperties,
+	pinnedBadge: {
+		display: "inline-block",
+		fontSize: 10,
+		padding: "0 5px",
+		borderRadius: 999,
+		border: "1px solid rgba(255, 209, 102, 0.55)",
+		color: "#ffd166",
+		opacity: 0.9,
+		alignSelf: "center",
+	} as React.CSSProperties,
 	selectionBar: {
 		display: "flex",
 		alignItems: "center",
@@ -343,7 +353,15 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 	}, [menu]);
 
 	const allRows = buildMarkedRows(marksStore.tracks, metaStore.tracks);
-	const rows = sortMarkedRows(filterMarkedRows(allRows, query), sort, sortDir);
+	const views = normalizeViews(viewsStore.views);
+	const activeViewObj = activeView === undefined ? undefined : views.find((view) => view.id === activeView);
+	const pinnedIds = new Set(activeViewObj?.pinned ?? []);
+	let visibleRows = filterMarkedRows(allRows, query);
+	if (pinnedIds.size > 0) {
+		const shown = new Set(visibleRows.map((row) => row.id));
+		for (const row of allRows) if (pinnedIds.has(row.id) && !shown.has(row.id)) visibleRows = [...visibleRows, row];
+	}
+	const rows = sortMarkedRows(visibleRows, sort, sortDir);
 
 	// Tracks marked before metadata caching existed (or whose key/BPM/genre lookup never ran) resolve lazily
 	const missing = allRows
@@ -393,7 +411,6 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 		notifyMarksChanged();
 	};
 
-	const views = normalizeViews(viewsStore.views);
 	const applyView = (view: SavedView) => {
 		setQuery(view.query);
 		setSort(view.sort);
@@ -502,7 +519,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 							<button
 								type="button"
 								style={styles.viewChipButton}
-								title={`Filter: ${view.query === "" ? "(none)" : view.query} · sort ${view.sort} ${view.direction}`}
+								title={`Filter: ${view.query === "" ? "(none)" : view.query} · sort ${view.sort} ${view.direction}${view.pinned !== undefined ? ` · ${view.pinned.length} pinned` : ""}`}
 								onClick={() => applyView(view)}
 							>
 								{view.name}
@@ -594,6 +611,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 							key={row.id}
 							row={row}
 							selected={selected.has(row.id)}
+							pinned={pinnedIds.has(row.id)}
 							onToggleSelect={() => toggleSelected(row.id)}
 							onPlay={onPlay}
 							onSetTags={onSetTags}
@@ -633,6 +651,24 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 					>
 						Add to playlist…
 					</button>
+					{views.map((view) => {
+						const pinned = isPinned(view, menu.row.id);
+						return (
+							<button
+								key={`pin-${view.id}`}
+								type="button"
+								role="menuitem"
+								style={styles.menuItem}
+								onClick={() => {
+									viewsStore.views = pinTrack(views, view.id, menu.row.id, !pinned);
+									notifyMarksChanged();
+									setMenu(undefined);
+								}}
+							>
+								{pinned ? `Unpin from “${view.name}”` : `Pin to “${view.name}”`}
+							</button>
+						);
+					})}
 					{menu.row.chips.some((chip) => chip.kind === "slot") && (
 						<button
 							type="button"
@@ -680,13 +716,14 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 interface MarkedTrackItemProps {
 	row: MarkedTrackRow;
 	selected: boolean;
+	pinned: boolean;
 	onToggleSelect: () => void;
 	onPlay: MarkedTracksProps["onPlay"];
 	onSetTags: MarkedTracksProps["onSetTags"];
 	onContextMenu: (event: React.MouseEvent) => void;
 }
 
-const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, onToggleSelect, onPlay, onSetTags, onContextMenu }) => {
+const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, pinned, onToggleSelect, onPlay, onSetTags, onContextMenu }) => {
 	const [editingTags, setEditingTags] = React.useState(false);
 	const [tagInput, setTagInput] = React.useState("");
 	const headline = headlineParts(row);
@@ -709,14 +746,6 @@ const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, onTogg
 	return (
 		<div style={styles.row} data-marked-track={row.id} onContextMenu={onContextMenu}>
 			<div style={styles.rowTop}>
-				<input
-					type="checkbox"
-					checked={selected}
-					onChange={onToggleSelect}
-					style={styles.check}
-					title="Select for a playlist"
-					aria-label={`Select ${row.artist} — ${row.title}`}
-				/>
 				<div style={styles.main}>
 					<div style={styles.headline}>
 						<button type="button" style={styles.name} title={`Play ${row.title}`} onClick={() => onPlay(row.id)}>
@@ -732,6 +761,11 @@ const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, onTogg
 						{headline.bpm !== undefined && (
 							<span style={{ color: headline.bpmColorValue, fontWeight: 600, fontSize: 12 }} title="Tempo">
 								{headline.bpm}
+							</span>
+						)}
+						{pinned && (
+							<span style={styles.pinnedBadge} title="Pinned into this view — shows even when it doesn't match the view's filter">
+								pinned
 							</span>
 						)}
 					</div>
@@ -781,6 +815,14 @@ const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, onTogg
 					</div>
 				</div>
 				<span style={styles.duration}>{row.duration > 0 ? formatTime(row.duration) : ""}</span>
+				<input
+					type="checkbox"
+					checked={selected}
+					onChange={onToggleSelect}
+					style={styles.check}
+					title="Select for a playlist"
+					aria-label={`Select ${row.artist} — ${row.title}`}
+				/>
 			</div>
 			{cueChips.length > 0 && (
 				<div style={styles.chipGroups} data-marked-cues>

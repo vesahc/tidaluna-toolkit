@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addView, newViewId, normalizeViews, removeView, viewName } from "./views.ts";
+import { addView, isPinned, newViewId, normalizeViews, pinTrack, removeView, viewName } from "./views.ts";
 
 test("normalizeViews drops bad entries and fills defaults", () => {
 	assert.deepEqual(normalizeViews(undefined), []);
@@ -60,4 +60,22 @@ test("viewName falls back to the filter text or a default", () => {
 	assert.equal(viewName("", "  genre:funk  "), "genre:funk");
 	assert.equal(viewName("   ", "   "), "All marked tracks");
 	assert.equal(viewName("x".repeat(100), "").length, 60);
+});
+
+test("views carry pinned track ids and pinTrack toggles them", () => {
+	const views = normalizeViews([
+		{ id: "v1", name: "Funk", query: "genre:funk", sort: "title", direction: "asc", pinned: ["10", "10", "", 5] },
+		{ id: "v2", name: "Plain", query: "", sort: "title", direction: "asc" },
+	]);
+	assert.deepEqual(views[0]!.pinned, ["10"]);
+	assert.equal(views[1]!.pinned, undefined);
+	assert.equal(isPinned(views[0]!, "10"), true);
+	assert.equal(isPinned(views[1]!, "10"), false);
+	const pinned = pinTrack(views, "v2", "20");
+	assert.deepEqual(pinned[1]!.pinned, ["20"]);
+	assert.equal(pinTrack(pinned, "v2", "20"), pinned, "already pinned is a no-op");
+	const unpinned = pinTrack(pinned, "v2", "20", false);
+	assert.equal(unpinned[1]!.pinned, undefined);
+	assert.equal(pinTrack(views, "missing", "20"), views, "unknown view is a no-op");
+	assert.equal(pinTrack(views, "v1", "10"), views);
 });

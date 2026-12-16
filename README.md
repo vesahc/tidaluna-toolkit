@@ -43,7 +43,9 @@ and **hot cues** per track.
 - **Saved views** — filter/sort the list, then `+ Save current view` (name it) to store the
   filter + sort + direction as a chip in the Views bar. Clicking a chip re-applies it live,
   so a view is dynamic: tracks matching its filter appear as they are marked or edited;
-  `×` on a chip deletes it. Views live in `WaveformSeekbar.views` on this machine.
+  `×` on a chip deletes it. Right-click a row → `Pin to “…”` to add a track to a view even
+  when it doesn't match that view's filter (pinned rows show a small `pinned` badge;
+  `Unpin from “…”` removes them). Views live in `WaveformSeekbar.views` on this machine.
 - **TIDAL playlists** — tick rows to select tracks and use `Playlist from selection…`, click
   `Playlist from view…` to take every track currently shown, or right-click a row →
   `Add to playlist…`. The dialog creates a new unlisted playlist with those tracks in list

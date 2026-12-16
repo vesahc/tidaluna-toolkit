@@ -11,6 +11,8 @@ export interface SavedView {
 	query: string;
 	sort: MarkedSort;
 	direction: SortDirection;
+	/** Track ids pinned into the view in addition to whatever its filter matches. */
+	pinned?: string[];
 }
 
 const VALID_SORTS: MarkedSort[] = ["title", "artist", "edited", "added", "published", "bpm", "key", "duration", "marks"];
@@ -29,7 +31,12 @@ export function normalizeViews(raw: unknown): SavedView[] {
 		seen.add(item.id);
 		const sort = VALID_SORTS.includes(item.sort as MarkedSort) ? (item.sort as MarkedSort) : "title";
 		const direction: SortDirection = item.direction === "desc" ? "desc" : item.direction === "asc" ? "asc" : sortDefault(sort);
-		out.push({ id: item.id, name, query: typeof item.query === "string" ? item.query : "", sort, direction });
+		const view: SavedView = { id: item.id, name, query: typeof item.query === "string" ? item.query : "", sort, direction };
+		const pinned = Array.isArray(item.pinned)
+			? Array.from(new Set(item.pinned.filter((id): id is string => typeof id === "string" && id !== ""))).slice(0, 500)
+			: [];
+		if (pinned.length > 0) view.pinned = pinned;
+		out.push(view);
 	}
 	return out.slice(0, 100);
 }
@@ -62,4 +69,36 @@ export function viewName(input: string, query: string): string {
 	if (trimmed !== "") return trimmed;
 	const q = query.trim();
 	return q === "" ? "All marked tracks" : q.slice(0, 60);
+}
+
+/** True when `trackId` is pinned into `view`. */
+export function isPinned(view: SavedView, trackId: string): boolean {
+	return view.pinned?.includes(trackId) ?? false;
+}
+
+/** Copy of `view` with `trackId` pinned (or unpinned); pinned is omitted when empty. */
+export function setPinned(view: SavedView, trackId: string, pinned: boolean): SavedView {
+	const current = view.pinned ?? [];
+	if (pinned) {
+		if (current.includes(trackId)) return view;
+		return { ...view, pinned: [...current, trackId].slice(0, 500) };
+	}
+	if (!current.includes(trackId)) return view;
+	const next = current.filter((id) => id !== trackId);
+	const copy: SavedView = { ...view };
+	if (next.length > 0) copy.pinned = next;
+	else delete copy.pinned;
+	return copy;
+}
+
+/** Pin or unpin `trackId` on one view; returns the same array when nothing changed. */
+export function pinTrack(views: SavedView[], viewId: string, trackId: string, pinned = true): SavedView[] {
+	let changed = false;
+	const next = views.map((view) => {
+		if (view.id !== viewId) return view;
+		const updated = setPinned(view, trackId, pinned);
+		if (updated !== view) changed = true;
+		return updated;
+	});
+	return changed ? next : views;
 }
