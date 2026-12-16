@@ -220,7 +220,7 @@ function storePeaks(id: string, peaks: number[]) {
 }
 
 /** Read a track's loudness shape: LOW-quality stream bytes from native, decoded with WebAudio. */
-async function ensurePeaks(item: MediaItem) {
+async function ensurePeaks(item: MediaItem, announce = false) {
 	const id = String(item.id);
 	if (peaksStore.tracks[id] !== undefined || pendingPeaks.has(id)) return;
 	// Videos and some unavailable tracks have no audio stream shape to draw
@@ -239,9 +239,10 @@ async function ensurePeaks(item: MediaItem) {
 		// The user may have skipped on while this was decoding: still cache, but only this
 		// track's own shape, never paint another track's
 		storePeaks(id, peaks);
-		trace.msg.log(
-			`peaks ${id}: info ${Math.round(infoAt - started)}ms, audio ${Math.round(fetchAt - infoAt)}ms (${Math.round(bytes.byteLength / 1024)} KB), decode ${Math.round(decodeAt - fetchAt)}ms`,
-		);
+		const summary = `peaks ${id}: info ${Math.round(infoAt - started)}ms, audio ${Math.round(fetchAt - infoAt)}ms (${Math.round(bytes.byteLength / 1024)} KB), decode ${Math.round(decodeAt - fetchAt)}ms`;
+		// trace.msg pops a toast in the client: only for an explicit recompute, automatic computes just log
+		if (announce) trace.msg.log(summary);
+		else trace.log(summary);
 	} catch (err) {
 		errSignal(err);
 	} finally {
@@ -673,7 +674,7 @@ function recomputePeaks(): boolean {
 	if (peaksStore.tracks[id] !== undefined) delete peaksStore.tracks[id];
 	columnsMemo = undefined;
 	requestDraw();
-	void ensurePeaks(currentItem);
+	void ensurePeaks(currentItem, true);
 	return true;
 }
 
