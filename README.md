@@ -40,6 +40,14 @@ and **hot cues** per track.
   with the `+ tag` button (typing suggests existing tags); tags are filterable with `tag:`.
   The **Refresh metadata** button re-reads key, BPM, genre and dates for every marked
   track. The list updates as marks change.
+- **Saved views** — filter/sort the list, then `+ Save current view` (name it) to store the
+  filter + sort + direction as a chip in the Views bar. Clicking a chip re-applies it live,
+  so a view is dynamic: tracks matching its filter appear as they are marked or edited;
+  `×` on a chip deletes it. Views live in `WaveformSeekbar.views` on this machine.
+- **TIDAL playlists** — tick rows to select tracks and use `Playlist from selection…`, click
+  `Playlist from view…` to take every track currently shown, or right-click a row →
+  `Add to playlist…`. The dialog creates a new unlisted playlist with those tracks in list
+  order or appends them to one of your existing playlists.
 - **Click/drag to seek** — drag across the rail (or the gaps between controls) to scrubs
   the fill and fires a single `PlayState.seek` on release.
 
@@ -96,6 +104,7 @@ track ID:
 
 - `WaveformSeekbar.marks` — `{ tracks: { [trackId]: { slots: (number|null)[10], markers: { time, label? }[] } } }`
 - `WaveformSeekbar.meta` — `{ tracks: { [trackId]: { title?, artist?, duration?, key?, keyScale?, bpm?, genre?, publishedAt?, addedAt?, updatedAt?, tags? } } }`, cached for the Marked tracks list when a track's marks are saved (key/BPM from TIDAL's track payload, genre from its album); older entries resolve lazily from TIDAL
+- `WaveformSeekbar.views` — `{ views: { id, name, query, sort, direction }[] }` (saved dynamic views for the Marked tracks page)
 - `WaveformSeekbar.peaks.v2` — `{ tracks: { [trackId]: <base64 of 1200 quantised buckets> } }` (LRU-capped at 3000 tracks)
 
 Cues and markers live only on this machine/profile; they survive TIDAL updates and
