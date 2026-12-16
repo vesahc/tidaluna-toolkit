@@ -1,0 +1,440 @@
+import { ReactiveStore, Tracer, type LunaUnload } from "@luna/core";
+import { getPlaybackInfo, ipcRenderer, MediaItem, PlayState, Shortcut } from "@luna/lib";
+
+import {
+	clearSlot,
+	emptyMarks,
+	getSlot,
+	normalizeMarks,
+	removeMarkerAt,
+	setSlot,
+	slotForKey,
+	keyForSlot,
+	type TrackMarks,
+} from "./cues";
+import { peaksFromAudio } from "./decode";
+import { resolveDigitChord } from "./keys";
+import { RAIL_HEIGHT, columnCount, fractionAtX, paintRail, type MarkerGlyph, type RailColors } from "./paint";
+import { PEAK_BUCKETS, packPeaks, shapeColumns, unpackPeaks } from "./peaks";
+import { fetchTrackBytes } from "./stream.native";
+
+export const { trace, errSignal } = Tracer("[WaveformSeekbar]");
+export const unloads = new Set<LunaUnload>();
+
+const PEAKS_N = PEAK_BUCKETS;
+/** How many tracks' peak shapes to keep in plugin storage before dropping the oldest. */
+const PEAK_CACHE_LIMIT = 3000;
+/** When the rail can't find TIDAL's progress bar it retries this often (ms). */
+const LOOKUP_INTERVAL_MS = 500;
+
+interface MarksStore {
+	tracks: Record<string, TrackMarks>;
+}
+interface PeaksStore {
+	tracks: Record<string, string>;
+}
+
+// Separate stores so writing a 600-byte peak array doesn't rewrite every track's marks.
+const marksStore = await ReactiveStore.getPluginStorage<MarksStore>("WaveformSeekbar.marks", { tracks: {} });
+const peaksStore = await ReactiveStore.getPluginStorage<PeaksStore>("WaveformSeekbar.peaks", { tracks: {} });
+
+// #region Track state
+
+let trackId: string | undefined;
+let duration = 0;
+
+function setTrack(item: MediaItem | undefined) {
+	trackId = item === undefined ? undefined : String(item.id);
+	duration = item?.duration ?? 0;
+	scrubFrac = null;
+	scrubbed = false;
+	hoverFrac = null;
+	if (item !== undefined) void ensurePeaks(item);
+	requestDraw();
+}
+
+// #endregion
+
+// #region Playback position
+
+// `client.playback.playersignal` with signal "media.currenttime" carries the live player
+// position in seconds; between signals extrapolate from when it arrived.
+let lastPosition = 0;
+let lastSignalAt = 0;
+
+ipcRenderer.on(unloads, "client.playback.playersignal", (data: { signal?: string; time?: string | number }) => {
+	if (data.signal !== "media.currenttime") return;
+	const t = Number(data.time);
+	if (!Number.isFinite(t)) return;
+	lastPosition = t;
+	lastSignalAt = performance.now();
+});
+
+function livePosition(): number {
+	if (lastSignalAt === 0 || !PlayState.playing) return lastPosition || PlayState.currentTime || 0;
+	const extrapolated = lastPosition + (performance.now() - lastSignalAt) / 1000;
+	return duration > 0 ? Math.min(duration, extrapolated) : extrapolated;
+}
+
+// #endregion
+
+// #region Marks storage
+
+function marksFor(id: string): TrackMarks {
+	const stored = marksStore.tracks[id];
+	// Normalise on read so short or hand-edited storage can't crash the rail; saveMarks writes back on mutation
+	return stored === undefined ? emptyMarks() : normalizeMarks(stored);
+}
+
+function saveMarks(id: string, next: TrackMarks) {
+	marksStore.tracks[id] = next;
+	requestDraw();
+}
+
+function cueAtSlot(slot: number): number | undefined {
+	if (trackId === undefined) return undefined;
+	return getSlot(marksFor(trackId), slot);
+}
+
+function setCue(slot: number) {
+	if (trackId === undefined || duration <= 0) return false;
+	saveMarks(trackId, setSlot(marksFor(trackId), slot, livePosition()));
+	return true;
+}
+
+function clearCue(slot: number) {
+	if (trackId === undefined) return false;
+	const marks = marksFor(trackId);
+	const next = clearSlot(marks, slot);
+	if (next === marks) return false;
+	saveMarks(trackId, next);
+	return true;
+}
+
+// #endregion
+
+// #region Peaks
+
+const pendingPeaks = new Set<string>();
+
+function cachedPeaks(id: string): number[] | undefined {
+	const packed = peaksStore.tracks[id];
+	return packed === undefined ? undefined : unpackPeaks(packed);
+}
+
+function storePeaks(id: string, peaks: number[]) {
+	const ids = Object.keys(peaksStore.tracks);
+	if (!(id in peaksStore.tracks) && ids.length >= PEAK_CACHE_LIMIT) {
+		for (const old of ids.slice(0, ids.length - PEAK_CACHE_LIMIT + 1)) delete peaksStore.tracks[old];
+	}
+	peaksStore.tracks[id] = packPeaks(peaks);
+	requestDraw();
+}
+
+/** Read a track's loudness shape: LOW-quality stream bytes from native, decoded with WebAudio. */
+async function ensurePeaks(item: MediaItem) {
+	const id = String(item.id);
+	if (cachedPeaks(id) !== undefined || pendingPeaks.has(id)) return;
+	// Videos and some unavailable tracks have no audio stream shape to draw
+	if ((item.duration ?? 0) <= 0 || item.contentType !== "track") return;
+	pendingPeaks.add(id);
+	try {
+		const info = await getPlaybackInfo(item.id, "LOW");
+		if (info === undefined) return;
+		const bytes = await fetchTrackBytes(info);
+		const audio = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+		const peaks = await peaksFromAudio(audio, PEAKS_N);
+		// The user may have skipped on while this was decoding: still cache, but only this
+		// track's own shape, never paint another track's
+		storePeaks(id, peaks);
+	} catch (err) {
+		errSignal(err);
+	} finally {
+		pendingPeaks.delete(id);
+	}
+}
+
+// #endregion
+
+// #region UI
+
+let rail: HTMLCanvasElement | undefined;
+let lastLookup = 0;
+let rafHandle = 0;
+let hoverFrac: number | null = null;
+let scrubFrac: number | null = null;
+let scrubbed = false;
+
+const isMac = /Mac/.test(navigator.platform || navigator.userAgent);
+
+function trackRect(bar: HTMLElement): { left: number; top: number; bottom: number; width: number; height: number } {
+	const br = bar.getBoundingClientRect();
+	const parent = bar.parentElement;
+	if (parent !== null) {
+		const pr = parent.getBoundingClientRect();
+		// #progressBar may be the fill rather than the track: take the wider parent when it looks like the track
+		if (pr.width > br.width * 1.5 && pr.height >= 2 && pr.height <= 40) {
+			return { left: pr.left, top: pr.top, bottom: pr.bottom, width: pr.width, height: pr.height };
+		}
+	}
+	return { left: br.left, top: br.top, bottom: br.bottom, width: br.width, height: br.height };
+}
+
+function railColors(): RailColors {
+	const s = getComputedStyle(document.getElementById("footerPlayer") ?? document.body);
+	const played = s.getPropertyValue("--wave-color-solid-base-fill").trim() || "#31d8ff";
+	const rest = s.getPropertyValue("--wave-color-solid-base-bright").trim() || "rgba(255,255,255,0.28)";
+	const text = s.getPropertyValue("--wave-color-text-main").trim() || "#ffffff";
+	return { rest, played, text, marker: "#ffd166" };
+}
+
+function ensureRail(): HTMLCanvasElement {
+	if (rail !== undefined) return rail;
+	const canvas = document.createElement("canvas");
+	canvas.id = "waveform-seekbar-rail";
+	canvas.style.position = "fixed";
+	canvas.style.zIndex = "2147483000"; // above the player bar, below dialogs/menus
+	canvas.style.pointerEvents = "auto";
+	canvas.style.cursor = "pointer";
+	canvas.style.touchAction = "none";
+	document.body.appendChild(canvas);
+
+	canvas.addEventListener("pointerdown", onPointerDown);
+	canvas.addEventListener("pointermove", onPointerMove);
+	canvas.addEventListener("pointerup", onPointerUp);
+	canvas.addEventListener("pointercancel", onPointerUp);
+	canvas.addEventListener("pointerleave", onPointerLeave);
+	canvas.addEventListener("contextmenu", onContextMenu);
+	unloads.add(() => {
+		canvas.removeEventListener("pointerdown", onPointerDown);
+		canvas.removeEventListener("pointermove", onPointerMove);
+		canvas.removeEventListener("pointerup", onPointerUp);
+		canvas.removeEventListener("pointercancel", onPointerUp);
+		canvas.removeEventListener("pointerleave", onPointerLeave);
+		canvas.removeEventListener("contextmenu", onContextMenu);
+		canvas.remove();
+	});
+	rail = canvas;
+	return canvas;
+}
+
+function layoutRail(): boolean {
+	const now = performance.now();
+	if (rail === undefined && now - lastLookup < LOOKUP_INTERVAL_MS) return false;
+	lastLookup = now;
+	const bar = document.getElementById("progressBar");
+	if (bar === null || duration <= 0) {
+		if (rail !== undefined) rail.style.display = "none";
+		return false;
+	}
+	const rect = trackRect(bar);
+	if (rect.width < 40 || rect.height <= 0 || rect.bottom < 0 || rect.top > innerHeight) {
+		if (rail !== undefined) rail.style.display = "none";
+		return false;
+	}
+	const canvas = ensureRail();
+	canvas.style.display = "block";
+	canvas.style.left = `${rect.left}px`;
+	canvas.style.width = `${rect.width}px`;
+	canvas.style.height = `${RAIL_HEIGHT}px`;
+	canvas.style.top = `${rect.top + rect.height / 2 - RAIL_HEIGHT / 2}px`;
+	const dpr = Math.max(1, window.devicePixelRatio || 1);
+	const pw = Math.round(rect.width * dpr);
+	const ph = Math.round(RAIL_HEIGHT * dpr);
+	if (canvas.width !== pw || canvas.height !== ph) {
+		canvas.width = pw;
+		canvas.height = ph;
+	}
+	return true;
+}
+
+function drawRail() {
+	if (!layoutRail() || rail === undefined) return;
+	const ctx = rail.getContext("2d");
+	if (ctx === null) return;
+	const dpr = Math.max(1, window.devicePixelRatio || 1);
+	const width = rail.clientWidth;
+	const height = RAIL_HEIGHT;
+	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+	const peaks = trackId === undefined ? undefined : cachedPeaks(trackId);
+	const columns = peaks === undefined ? undefined : shapeColumns(peaks, columnCount(width));
+
+	const position = scrubFrac !== null && duration > 0 ? scrubFrac * duration : livePosition();
+	const playedFrac = duration > 0 ? Math.min(1, Math.max(0, position / duration)) : 0;
+
+	const glyphs: MarkerGlyph[] = [];
+	const marks = trackId === undefined ? undefined : marksFor(trackId);
+	if (marks !== undefined && duration > 0) {
+		marks.slots.forEach((time, i) => {
+			if (time !== null) glyphs.push({ slot: i + 1, frac: time / duration, active: scrubFrac !== null ? scrubFrac >= time / duration : livePosition() >= time });
+		});
+		for (const marker of marks.markers) glyphs.push({ frac: marker.time / duration });
+	}
+
+	paintRail(ctx, { width, height, columns, playedFrac, colors: railColors(), markers: glyphs, hoverFrac });
+}
+
+function requestDraw() {
+	// rAF loop runs continuously while the rail is visible; this just nudges a paused one
+	// by letting the loop's dirty check see a change next frame
+	needsDraw = true;
+}
+
+let needsDraw = true;
+
+function frame() {
+	rafHandle = requestAnimationFrame(frame);
+	const playing = PlayState.playing && scrubFrac === null;
+	const active = needsDraw || playing || hoverFrac !== null;
+	if (!active) return;
+	needsDraw = false;
+	drawRail();
+}
+
+// #endregion
+
+// #region Pointer handling
+
+function localFrac(event: PointerEvent): number {
+	if (rail === undefined) return 0;
+	const rect = rail.getBoundingClientRect();
+	return fractionAtX(event.clientX - rect.left, rect.width);
+}
+
+function onPointerDown(event: PointerEvent) {
+	if (event.button !== 0 || duration <= 0) return;
+	event.preventDefault();
+	event.stopPropagation();
+	rail?.setPointerCapture(event.pointerId);
+	scrubbed = true;
+	scrubFrac = localFrac(event);
+	hoverFrac = scrubFrac;
+	requestDraw();
+}
+
+function onPointerMove(event: PointerEvent) {
+	hoverFrac = localFrac(event);
+	if (scrubbed) scrubFrac = hoverFrac;
+	requestDraw();
+}
+
+function onPointerUp(event: PointerEvent) {
+	if (!scrubbed) return;
+	scrubbed = false;
+	const frac = localFrac(event);
+	scrubFrac = null;
+	event.preventDefault();
+	event.stopPropagation();
+	if (duration > 0) PlayState.seek(frac * duration);
+	// Hold the extrapolated position at the target until the next player signal
+	lastPosition = frac * duration;
+	lastSignalAt = performance.now();
+	requestDraw();
+}
+
+function onPointerLeave() {
+	if (!scrubbed) hoverFrac = null;
+	requestDraw();
+}
+
+function onContextMenu(event: MouseEvent) {
+	if (trackId === undefined || rail === undefined) return;
+	const rect = rail.getBoundingClientRect();
+	const x = event.clientX - rect.left;
+	const width = rect.width;
+	const near = 6;
+	const marks = marksFor(trackId);
+	const index = marks.markers.findIndex((m) => duration > 0 && Math.abs((m.time / duration) * width - x) <= near);
+	if (index === -1) return;
+	event.preventDefault();
+	saveMarks(trackId, removeMarkerAt(marks, index));
+}
+
+// #endregion
+
+// #region Hotkeys
+
+// Shortcut.register handles the rebindable jump (digit) and set (Cmd/Ctrl+digit) bindings.
+// Its normalize() only understands modifiers + ONE key, so Shift+Backspace+<digit> can't be
+// expressed there — that chord is resolved by resolveDigitChord below instead.
+let backspaceHeld = false;
+
+function registerShortcuts() {
+	for (let slot = 1; slot <= 10; slot++) {
+		const key = keyForSlot(slot)!;
+		Shortcut.register(unloads, {
+			id: `waveform-seekbar.jump.${slot}`,
+			keys: key,
+			label: `Jump to cue ${slot}`,
+			action: () => {
+				const time = cueAtSlot(slot);
+				if (time === undefined) return false;
+				PlayState.seek(time);
+				lastPosition = time;
+				lastSignalAt = performance.now();
+				requestDraw();
+				return true;
+			},
+		});
+		Shortcut.register(unloads, {
+			id: `waveform-seekbar.set.${slot}`,
+			keys: isMac ? `Meta+${key}` : `Ctrl+${key}`,
+			label: `Set cue ${slot} at the playhead`,
+			action: () => setCue(slot),
+		});
+	}
+}
+
+function onKeyDown(event: KeyboardEvent) {
+	if (event.key === "Backspace") {
+		backspaceHeld = true;
+		return;
+	}
+	if (resolveDigitChord(event, isMac, backspaceHeld) !== "delete") return;
+	if (Shortcut.isTyping(event) || Shortcut.isInPopup(event)) return;
+	const slot = slotForKey(event.key);
+	if (slot === undefined || !clearCue(slot)) return;
+	event.preventDefault();
+	event.stopPropagation();
+}
+
+function onKeyUp(event: KeyboardEvent) {
+	if (event.key === "Backspace") backspaceHeld = false;
+}
+
+function onBlur() {
+	backspaceHeld = false;
+}
+
+// #endregion
+
+// #region Wiring
+
+registerShortcuts();
+
+window.addEventListener("keydown", onKeyDown, true);
+window.addEventListener("keyup", onKeyUp, true);
+window.addEventListener("blur", onBlur);
+window.addEventListener("resize", requestDraw);
+unloads.add(() => {
+	window.removeEventListener("keydown", onKeyDown, true);
+	window.removeEventListener("keyup", onKeyUp, true);
+	window.removeEventListener("blur", onBlur);
+	window.removeEventListener("resize", requestDraw);
+});
+
+MediaItem.onMediaTransition(unloads, (item) => setTrack(item));
+
+const initial = await MediaItem.fromPlaybackContext().catch((err) => {
+	trace.err.withContext("fromPlaybackContext")(err);
+	return undefined;
+});
+if (initial !== undefined) setTrack(initial);
+
+rafHandle = requestAnimationFrame(frame);
+unloads.add(() => cancelAnimationFrame(rafHandle));
+
+trace.msg.log("Waveform seekbar loaded");
+
+// #endregion
