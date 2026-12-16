@@ -2,6 +2,7 @@ import { LunaSelectItem, LunaSelectSetting, LunaSettings, LunaSwitchSetting } fr
 
 import React from "react";
 
+import { setMarkedTracksPageVisible } from "./markedTracksPage";
 import { notifySettingsChanged } from "./runtime";
 import { settings, type ColorMode } from "./settingsStore";
 
@@ -10,6 +11,7 @@ export const Settings = () => {
 	const [hotkeys, setHotkeys] = React.useState(settings.hotkeys);
 	const [colorMode, setColorMode] = React.useState<ColorMode>(settings.colorMode);
 	const [liftControls, setLiftControls] = React.useState(settings.liftControls);
+	const [showMarkedTracks, setShowMarkedTracks] = React.useState(settings.showMarkedTracks);
 
 	return (
 		<LunaSettings>
@@ -87,6 +89,16 @@ export const Settings = () => {
 				checked={liftControls}
 				onChange={(_, checked) => {
 					setLiftControls((settings.liftControls = checked));
+					notifySettingsChanged();
+				}}
+			/>
+			<LunaSwitchSetting
+				title="Marked tracks page"
+				desc="Show the Marked tracks tab in Luna Settings and its profile-menu entry. Turning it off hides both and pauses background metadata lookups for the page; marks, tags and saved views stay stored and return when you turn it back on."
+				checked={showMarkedTracks}
+				onChange={(_, checked) => {
+					setShowMarkedTracks((settings.showMarkedTracks = checked));
+					setMarkedTracksPageVisible(checked);
 					notifySettingsChanged();
 				}}
 			/>

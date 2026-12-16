@@ -10,9 +10,12 @@ export interface PluginSettings {
 	colorMode: ColorMode;
 	/** Lift TIDAL's playback controls row to clear the rail. */
 	liftControls: boolean;
+	/** Show the Marked tracks tab in Luna Settings and its profile-menu entry. */
+	showMarkedTracks: boolean;
 }
 
-export const defaultSettings: PluginSettings = { enabled: true, hotkeys: true, colorMode: "power", liftControls: true };
+export const defaultSettings: PluginSettings = { enabled: true, hotkeys: true, colorMode: "power", liftControls: true, showMarkedTracks: true };
 
 export const settings = await ReactiveStore.getPluginStorage<PluginSettings>("WaveformSeekbar.settings", defaultSettings);
 if (settings.colorMode !== "power" && settings.colorMode !== "flat" && settings.colorMode !== "mono") settings.colorMode = "power";
+if (typeof settings.showMarkedTracks !== "boolean") settings.showMarkedTracks = true;

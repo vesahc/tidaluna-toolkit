@@ -98,6 +98,7 @@ Luna Settings → Plugins → Waveform Seekbar:
 - **Cue and marker hotkeys** — on/off for every shortcut below.
 - **Colours** — power ramp (light cyan → dark teal), TidaLuna accent `#31d8ff`, or monochrome.
 - **Lift playback controls** — move TIDAL's playback buttons up to clear the rail (off keeps TIDAL's layout untouched).
+- **Marked tracks page** — off hides the Marked tracks tab and its profile-menu entry and pauses background metadata lookups for the page; marks, metadata, tags and saved views stay in storage and come back when re-enabled.
 
 ## Storage
 

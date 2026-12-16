@@ -1,6 +1,5 @@
 import { ReactiveStore, Tracer, type LunaUnload } from "@luna/core";
-import { ContextMenu, getPlaybackInfo, ipcRenderer, MediaItem, PlayState, Shortcut } from "@luna/lib";
-import { settingsPage, SettingsTabs } from "@luna/ui";
+import { getPlaybackInfo, ipcRenderer, MediaItem, PlayState, Shortcut } from "@luna/lib";
 import React from "react";
 
 import {
@@ -29,7 +28,7 @@ import { peaksFromAudio } from "./decode";
 import { fetchTrackGenresV2 } from "./genres";
 import { resolveDigitChord } from "./keys";
 import { marksStore, metaStore, notifyMarksChanged } from "./marksStore";
-import { MarkedTracks } from "./MarkedTracks";
+import { initMarkedTracksPage } from "./markedTracksPage";
 import { LABEL_BAND, RAIL_HEIGHT, columnCount, fractionAtX, markIndexAtX, paintRail, type MarkerGlyph, type RailColors } from "./paint";
 import { PEAK_BUCKETS, packPeaks, shapeColumns, unpackPeaks } from "./peaks";
 import { settings } from "./settingsStore";
@@ -244,7 +243,7 @@ function saveMarks(id: string, next: TrackMarks, pushUndo = true) {
 	if (prev.addedAt === undefined) patch.addedAt = now;
 	if (id === trackId && currentItem !== undefined) Object.assign(patch, currentMeta());
 	metaStore.tracks[id] = { ...prev, ...patch };
-	if (id === trackId) void enrichMeta(id, currentItem);
+	if (id === trackId && settings.showMarkedTracks !== false) void enrichMeta(id, currentItem);
 	notifyMarksChanged();
 	requestDraw();
 }
@@ -1256,47 +1255,7 @@ registerShortcuts();
 
 // #region Marked tracks page
 
-const MARKED_TRACKS_TAB = "Marked tracks";
-
-/** Tag icon for the Luna Settings tab (MUI `local_offer` path), inherits the tab's icon colour. */
-const MARKED_TRACKS_ICON = React.createElement(
-	"svg",
-	{ viewBox: "0 0 24 24", width: 24, height: 24, fill: "currentColor", style: { display: "block" }, "aria-hidden": true },
-	React.createElement("path", {
-		d: "M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58s1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41s-.23-1.06-.59-1.42zM5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7z",
-	}),
-);
-
-/** Add the "Marked tracks" tab to Luna Settings (also shown by Lunatic UI's settings takeover). */
-function registerMarkedTracksTab() {
-	if (typeof SettingsTabs?.register !== "function") return;
-	SettingsTabs.register(unloads, {
-		id: MARKED_TRACKS_TAB,
-		label: MARKED_TRACKS_TAB,
-		order: 150,
-		icon: MARKED_TRACKS_ICON,
-		content: () => React.createElement(MarkedTracks, { onPlay: playMarkedTrack, onClear: clearTrackMarks, onSetTags: setTrackTags }),
-	});
-}
-
-/** Profile menu entry that opens Luna Settings straight on the Marked tracks tab. */
-function registerMarkedTracksMenu() {
-	if (typeof ContextMenu?.addButton !== "function" || typeof settingsPage?.open !== "function" || typeof SettingsTabs?.open !== "function") return;
-	const button = ContextMenu.addButton(unloads);
-	button.text = MARKED_TRACKS_TAB;
-	button.onClick(() => {
-		SettingsTabs.open(MARKED_TRACKS_TAB);
-		settingsPage.open();
-	});
-	ContextMenu.onOpen(unloads, async ({ event, contextMenu }) => {
-		if (event.type !== "USER_PROFILE") return;
-		const elem = await button.show(contextMenu);
-		if (elem !== undefined) elem.style.color = "#31d8ff";
-	});
-}
-
-registerMarkedTracksTab();
-registerMarkedTracksMenu();
+initMarkedTracksPage(unloads, { onPlay: playMarkedTrack, onClear: clearTrackMarks, onSetTags: setTrackTags });
 
 // #endregion
 
