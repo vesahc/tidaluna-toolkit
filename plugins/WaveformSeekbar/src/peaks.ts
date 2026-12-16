@@ -8,8 +8,8 @@
  * THIRD_PARTY_NOTICES.md.
  */
 
-/** Buckets stored per track. 600 is ~0.4 s of a four minute track each. */
-export const PEAK_BUCKETS = 600;
+/** Buckets stored per track. 1200 is ~0.2 s of a four minute track each, enough to show drum hits. */
+export const PEAK_BUCKETS = 1200;
 
 /** Sample rate the track is decoded at before bucketing. 8 kHz mono is plenty for a shape. */
 export const DECODE_RATE = 8000;
