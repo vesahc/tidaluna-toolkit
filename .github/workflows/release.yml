@@ -15,7 +15,7 @@ jobs:
         with:
           # Tags are needed to find the previous release for the changelog
           fetch-depth: 0
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 10
       - uses: actions/setup-node@v4
