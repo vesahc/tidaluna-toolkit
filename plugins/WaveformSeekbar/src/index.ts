@@ -16,7 +16,7 @@ import {
 } from "./cues";
 import { peaksFromAudio } from "./decode";
 import { resolveDigitChord } from "./keys";
-import { columnCount, fractionAtX, markIndexAtX, paintRail, type MarkerGlyph, type RailColors } from "./paint";
+import { RAIL_HEIGHT, columnCount, fractionAtX, markIndexAtX, paintRail, type MarkerGlyph, type RailColors } from "./paint";
 import { PEAK_BUCKETS, packPeaks, shapeColumns, unpackPeaks } from "./peaks";
 import { fetchTrackBytes } from "./stream.native";
 
@@ -147,7 +147,13 @@ function glyphsFor(): MarkerGlyph[] {
 	marks.slots.forEach((time, i) => {
 		if (time !== null) glyphs.push({ slot: i + 1, frac: time / duration });
 	});
-	marks.markers.forEach((marker, index) => glyphs.push({ frac: marker.time / duration, label: marker.label, markerIndex: index }));
+	// Unlabelled M markers get a running badge (M1, M2, ... in time order) so they read as
+	// markers at a glance, distinct from the numbered cue slots
+	let badge = 0;
+	marks.markers.forEach((marker, index) => {
+		if (marker.label === undefined) badge++;
+		glyphs.push({ frac: marker.time / duration, label: marker.label, markerIndex: index, badge: marker.label === undefined ? `M${badge}` : undefined });
+	});
 	return glyphs;
 }
 
@@ -199,7 +205,6 @@ async function ensurePeaks(item: MediaItem) {
 // #region UI
 
 let rail: HTMLCanvasElement | undefined;
-let railHost: HTMLElement | undefined;
 let lastLookup = 0;
 let rafHandle = 0;
 let hoverFrac: number | null = null;
@@ -208,24 +213,17 @@ let scrubbed = false;
 
 const isMac = /Mac/.test(navigator.platform || navigator.userAgent);
 
-/** Elements whose stacking/position we changed to put the rail behind TIDAL's controls. */
-const raised: { el: HTMLElement; position: string; zIndex: string }[] = [];
-let hostStyle: { el: HTMLElement; position: string } | undefined;
-
-/**
- * The centre controls cluster: the widest ancestor of #progressBar that is still narrower
- * than the footer, so the rail spans the seekbar and the playback buttons below it without
- * running across the track info on the left or the volume control on the right.
- */
-function controlsHost(footer: HTMLElement, bar: HTMLElement): HTMLElement {
-	const limit = footer.getBoundingClientRect().width * 0.9;
-	let best = bar.parentElement ?? bar;
-	for (let el: HTMLElement | null = bar.parentElement; el !== null && el !== footer && footer.contains(el); el = el.parentElement) {
-		const rect = el.getBoundingClientRect();
-		if (rect.width <= 0 || rect.width > limit) break;
-		best = el;
+/** The seekbar's track: #progressBar, or its wider parent when the element is just the fill. */
+function trackRect(bar: HTMLElement): { left: number; top: number; bottom: number; width: number; height: number } {
+	const br = bar.getBoundingClientRect();
+	const parent = bar.parentElement;
+	if (parent !== null) {
+		const pr = parent.getBoundingClientRect();
+		if (pr.width > br.width * 1.5 && pr.height >= 2 && pr.height <= 40) {
+			return { left: pr.left, top: pr.top, bottom: pr.bottom, width: pr.width, height: pr.height };
+		}
 	}
-	return best;
+	return { left: br.left, top: br.top, bottom: br.bottom, width: br.width, height: br.height };
 }
 
 function railColors(): RailColors {
@@ -234,105 +232,74 @@ function railColors(): RailColors {
 	return { marker: "#ffd166", text };
 }
 
-function raiseSibling(el: HTMLElement) {
-	if (raised.some((r) => r.el === el)) return;
-	raised.push({ el, position: el.style.position, zIndex: el.style.zIndex });
-	if (getComputedStyle(el).position === "static") el.style.position = "relative";
-	el.style.zIndex = "1";
+function ensureRail(): HTMLCanvasElement {
+	if (rail !== undefined) return rail;
+	const canvas = document.createElement("canvas");
+	canvas.id = "waveform-seekbar-rail";
+	canvas.style.position = "fixed";
+	canvas.style.zIndex = "2147483000"; // above the player bar, below dialogs/menus
+	canvas.style.pointerEvents = "auto";
+	canvas.style.cursor = "pointer";
+	canvas.style.touchAction = "none";
+	canvas.style.borderRadius = "6px";
+	document.body.appendChild(canvas);
+
+	canvas.addEventListener("pointerdown", onPointerDown);
+	canvas.addEventListener("pointermove", onPointerMove);
+	canvas.addEventListener("pointerup", onPointerUp);
+	canvas.addEventListener("pointercancel", onPointerUp);
+	canvas.addEventListener("pointerleave", onPointerLeave);
+	canvas.addEventListener("contextmenu", onContextMenu);
+	unloads.add(() => {
+		canvas.removeEventListener("pointerdown", onPointerDown);
+		canvas.removeEventListener("pointermove", onPointerMove);
+		canvas.removeEventListener("pointerup", onPointerUp);
+		canvas.removeEventListener("pointercancel", onPointerUp);
+		canvas.removeEventListener("pointerleave", onPointerLeave);
+		canvas.removeEventListener("contextmenu", onContextMenu);
+		canvas.remove();
+	});
+	rail = canvas;
+	return canvas;
 }
 
-function restoreStyles() {
-	for (const r of raised) {
-		r.el.style.position = r.position;
-		r.el.style.zIndex = r.zIndex;
-	}
-	raised.length = 0;
-	if (hostStyle !== undefined) {
-		hostStyle.el.style.position = hostStyle.position;
-		hostStyle = undefined;
-	}
-}
-
-function ensureRail(host: HTMLElement): HTMLCanvasElement {
-	if (rail === undefined) {
-		const canvas = document.createElement("canvas");
-		canvas.id = "waveform-seekbar-rail";
-		canvas.style.position = "absolute";
-		canvas.style.top = "0";
-		canvas.style.left = "0";
-		canvas.style.width = "100%";
-		canvas.style.height = "100%";
-		canvas.style.zIndex = "0";
-		canvas.style.pointerEvents = "auto";
-		canvas.style.cursor = "pointer";
-		canvas.style.touchAction = "none";
-		canvas.addEventListener("pointerdown", onPointerDown);
-		canvas.addEventListener("pointermove", onPointerMove);
-		canvas.addEventListener("pointerup", onPointerUp);
-		canvas.addEventListener("pointercancel", onPointerUp);
-		canvas.addEventListener("pointerleave", onPointerLeave);
-		canvas.addEventListener("contextmenu", onContextMenu);
-		unloads.add(() => {
-			canvas.removeEventListener("pointerdown", onPointerDown);
-			canvas.removeEventListener("pointermove", onPointerMove);
-			canvas.removeEventListener("pointerup", onPointerUp);
-			canvas.removeEventListener("pointercancel", onPointerUp);
-			canvas.removeEventListener("pointerleave", onPointerLeave);
-			canvas.removeEventListener("contextmenu", onContextMenu);
-			canvas.remove();
-			restoreStyles();
-		});
-		rail = canvas;
-	}
-	if (railHost !== host || !host.contains(rail)) {
-		if (hostStyle !== undefined && hostStyle.el !== host) restoreStyles();
-		if (hostStyle === undefined) {
-			hostStyle = { el: host, position: host.style.position };
-			if (getComputedStyle(host).position === "static") host.style.position = "relative";
-		}
-		for (const child of Array.from(host.children)) if (child !== rail) raiseSibling(child as HTMLElement);
-		host.insertBefore(rail, host.firstChild);
-		railHost = host;
-	}
-	return rail;
-}
-
-function layoutRail(): { width: number; height: number } | undefined {
+function layoutRail(): boolean {
 	const now = performance.now();
-	const missing = rail === undefined || !rail.isConnected || railHost === undefined;
-	if (missing && now - lastLookup < LOOKUP_INTERVAL_MS) return undefined;
+	if (rail === undefined && now - lastLookup < LOOKUP_INTERVAL_MS) return false;
 	lastLookup = now;
-	const footer = document.getElementById("footerPlayer");
 	const bar = document.getElementById("progressBar");
-	if (footer === null || bar === null || duration <= 0 || !footer.contains(bar)) {
+	if (bar === null || duration <= 0) {
 		if (rail !== undefined) rail.style.display = "none";
-		return undefined;
+		return false;
 	}
-	const host = controlsHost(footer, bar);
-	const rect = host.getBoundingClientRect();
-	if (rect.width < 80 || rect.height <= 0) {
+	const rect = trackRect(bar);
+	if (rect.width < 40 || rect.height <= 0 || rect.bottom < 0 || rect.top > innerHeight) {
 		if (rail !== undefined) rail.style.display = "none";
-		return undefined;
+		return false;
 	}
-	const canvas = ensureRail(host);
+	const canvas = ensureRail();
 	canvas.style.display = "block";
+	canvas.style.left = `${rect.left}px`;
+	canvas.style.width = `${rect.width}px`;
+	canvas.style.height = `${RAIL_HEIGHT}px`;
+	canvas.style.top = `${rect.top + rect.height / 2 - RAIL_HEIGHT / 2}px`;
 	const dpr = Math.max(1, window.devicePixelRatio || 1);
 	const pw = Math.round(rect.width * dpr);
-	const ph = Math.round(rect.height * dpr);
+	const ph = Math.round(RAIL_HEIGHT * dpr);
 	if (canvas.width !== pw || canvas.height !== ph) {
 		canvas.width = pw;
 		canvas.height = ph;
 	}
-	return { width: Math.round(rect.width), height: Math.round(rect.height) };
+	return true;
 }
 
 function drawRail() {
-	const dims = layoutRail();
-	if (dims === undefined || rail === undefined) return;
+	if (!layoutRail() || rail === undefined) return;
 	const ctx = rail.getContext("2d");
 	if (ctx === null) return;
 	const dpr = Math.max(1, window.devicePixelRatio || 1);
-	const { width, height } = dims;
+	const width = rail.clientWidth;
+	const height = RAIL_HEIGHT;
 	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
 	const peaks = trackId === undefined ? undefined : cachedPeaks(trackId);
