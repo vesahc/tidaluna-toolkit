@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addMarker, bpmColor, buildMarkedRows, camelotColor, camelotOrder, emptyMarks, filterMarkedRows, keyDisplay, normalizeTags, parseTags, rowSummary, setSlot, sortMarkedRows } from "./cues.ts";
+import { addMarker, bpmColor, buildMarkedRows, camelotColor, camelotOrder, emptyMarks, filterMarkedRows, keyDisplay, normalizeTags, parseTags, rowSummary, rowsOf, setSlot, sortMarkedRows, CHIPS_PER_ROW } from "./cues.ts";
 
 test("buildMarkedRows lists only tracks with marks, sorted by title, with sorted chips", () => {
 	let b = setSlot(emptyMarks(), 1, 42);
@@ -174,4 +174,17 @@ test("camelotColor and bpmColor give stable, distinct colours", () => {
 	assert.equal(bpmColor(200), "hsl(0 80% 64%)", "clamped at the fast end");
 	assert.equal(bpmColor(undefined), undefined);
 	assert.notEqual(bpmColor(90), bpmColor(140));
+});
+
+test("rowsOf chunks six per row and keeps partial last rows", () => {
+	const items = Array.from({ length: 14 }, (_, i) => i);
+	assert.deepEqual(rowsOf(items), [
+		[0, 1, 2, 3, 4, 5],
+		[6, 7, 8, 9, 10, 11],
+		[12, 13],
+	]);
+	assert.deepEqual(rowsOf([1, 2]), [[1, 2]]);
+	assert.deepEqual(rowsOf([]), []);
+	assert.deepEqual(rowsOf([1, 2, 3], 2), [[1, 2], [3]]);
+	assert.equal(CHIPS_PER_ROW, 6);
 });

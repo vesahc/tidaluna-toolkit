@@ -11,6 +11,7 @@ import {
 	formatTime,
 	parseTags,
 	rowSummary,
+	rowsOf,
 	sortMarkedRows,
 	type MarkedSort,
 	type MarkedTrackRow,
@@ -60,13 +61,13 @@ const styles = {
 	filter: { ...controlStyle, flex: "1 1 180px", minWidth: 140, maxWidth: 340 },
 	list: { display: "flex", flexDirection: "column", borderTop: `1px solid ${border}` } as React.CSSProperties,
 	row: {
-		display: "grid",
-		gridTemplateColumns: "minmax(0, 1fr) auto",
-		gap: "8px 16px",
-		alignItems: "center",
+		display: "flex",
+		flexDirection: "column",
+		gap: 6,
 		padding: "10px 4px",
 		borderBottom: `1px solid ${border}`,
 	} as React.CSSProperties,
+	rowTop: { display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16 } as React.CSSProperties,
 	main: { minWidth: 0, display: "flex", flexDirection: "column", gap: 2 } as React.CSSProperties,
 	name: {
 		fontWeight: 600,
@@ -117,8 +118,8 @@ const styles = {
 		font: "inherit",
 	} as React.CSSProperties,
 	tagInput: { ...controlStyle, fontSize: 11, padding: "2px 6px", width: 120 } as React.CSSProperties,
-	side: { display: "flex", alignItems: "center", gap: 10, justifyContent: "flex-end", flexWrap: "wrap" } as React.CSSProperties,
-	chips: { display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" } as React.CSSProperties,
+	chipGroups: { display: "flex", flexDirection: "column", gap: 5 } as React.CSSProperties,
+	chipRow: { display: "flex", gap: 6, flexWrap: "wrap" } as React.CSSProperties,
 	chip: {
 		fontFamily: mono,
 		fontSize: 11,
@@ -130,7 +131,7 @@ const styles = {
 		cursor: "pointer",
 		whiteSpace: "nowrap",
 	} as React.CSSProperties,
-	duration: { fontFamily: mono, fontSize: 12, opacity: 0.6, minWidth: 40, textAlign: "right" } as React.CSSProperties,
+	duration: { fontFamily: mono, fontSize: 12, opacity: 0.6, minWidth: 40, textAlign: "right", flex: "0 0 auto" } as React.CSSProperties,
 	empty: { opacity: 0.7, padding: "16px 4px" } as React.CSSProperties,
 	menu: {
 		position: "fixed",
@@ -462,79 +463,97 @@ const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, onPlay, onSetTag
 		setEditingTags(false);
 	};
 
+	const cueChips = row.chips.filter((chip) => chip.kind === "slot");
+	const markerChips = row.chips.filter((chip) => chip.kind === "marker");
+
 	return (
 		<div style={styles.row} data-marked-track={row.id} onContextMenu={onContextMenu}>
-			<div style={styles.main}>
-				<button type="button" style={styles.name} title={`Play ${row.title}`} onClick={() => onPlay(row.id)}>
-					{row.title}
-				</button>
-				<span style={styles.artist}>{row.artist !== "" ? row.artist : "Unknown artist"}</span>
-				<span style={styles.meta}>{meta}</span>
-				<div style={styles.tags}>
-					{row.tags.map((tag) => (
-						<span key={tag} style={styles.tag}>
-							{tag}
-							<button
-								type="button"
-								style={styles.tagRemove}
-								title={`Remove tag "${tag}"`}
-								onClick={() =>
-									onSetTags(
-										row.id,
-										row.tags.filter((existing) => existing !== tag),
-									)
-								}
-							>
-								×
+			<div style={styles.rowTop}>
+				<div style={styles.main}>
+					<button type="button" style={styles.name} title={`Play ${row.title}`} onClick={() => onPlay(row.id)}>
+						{row.title}
+					</button>
+					<span style={styles.artist}>{row.artist !== "" ? row.artist : "Unknown artist"}</span>
+					<span style={styles.meta}>{meta}</span>
+					<div style={styles.tags}>
+						{row.tags.map((tag) => (
+							<span key={tag} style={styles.tag}>
+								{tag}
+								<button
+									type="button"
+									style={styles.tagRemove}
+									title={`Remove tag "${tag}"`}
+									onClick={() => onSetTags(row.id, row.tags.filter((existing) => existing !== tag))}
+								>
+									×
+								</button>
+							</span>
+						))}
+						{editingTags ? (
+							<input
+								type="text"
+								autoFocus
+								list={TAG_POOL_ID}
+								value={tagInput}
+								placeholder="tag, another"
+								aria-label={`Add tags to ${row.title}`}
+								style={styles.tagInput}
+								onChange={(event) => setTagInput(event.target.value)}
+								onKeyDown={(event) => {
+									event.stopPropagation();
+									if (event.key === "Enter") {
+										event.preventDefault();
+										commitTags();
+									} else if (event.key === "Escape") {
+										event.preventDefault();
+										setTagInput("");
+										setEditingTags(false);
+									}
+								}}
+								onBlur={commitTags}
+							/>
+						) : (
+							<button type="button" style={styles.tagAdd} title="Add tags (comma separated)" onClick={() => setEditingTags(true)}>
+								+ tag
 							</button>
-						</span>
-					))}
-					{editingTags ? (
-						<input
-							type="text"
-							autoFocus
-							list={TAG_POOL_ID}
-							value={tagInput}
-							placeholder="tag, another"
-							aria-label={`Add tags to ${row.title}`}
-							style={styles.tagInput}
-							onChange={(event) => setTagInput(event.target.value)}
-							onKeyDown={(event) => {
-								event.stopPropagation();
-								if (event.key === "Enter") {
-									event.preventDefault();
-									commitTags();
-								} else if (event.key === "Escape") {
-									event.preventDefault();
-									setTagInput("");
-									setEditingTags(false);
-								}
-							}}
-							onBlur={commitTags}
-						/>
-					) : (
-						<button type="button" style={styles.tagAdd} title="Add tags (comma separated)" onClick={() => setEditingTags(true)}>
-							+ tag
-						</button>
-					)}
-				</div>
-			</div>
-			<div style={styles.side}>
-				<div style={styles.chips}>
-					{row.chips.map((chip) => (
-						<button
-							key={`${chip.kind}-${chip.badge}-${chip.time}`}
-							type="button"
-							style={styles.chip}
-							title={chip.label !== undefined ? `${chip.label} at ${chip.timeText} — click to jump here` : `Jump to ${chip.timeText}`}
-							onClick={() => onPlay(row.id, chip.time)}
-						>
-							{chipText(chip)}
-						</button>
-					))}
+						)}
+					</div>
 				</div>
 				<span style={styles.duration}>{row.duration > 0 ? formatTime(row.duration) : ""}</span>
 			</div>
+			{cueChips.length > 0 && (
+				<div style={styles.chipGroups} data-marked-cues>
+					{rowsOf(cueChips).map((chips, index) => (
+						<div key={index} style={styles.chipRow}>
+							{chips.map((chip) => (
+								<ChipButton key={`${chip.kind}-${chip.badge}-${chip.time}`} chip={chip} onClick={() => onPlay(row.id, chip.time)} />
+							))}
+						</div>
+					))}
+				</div>
+			)}
+			{markerChips.length > 0 && (
+				<div style={styles.chipGroups} data-marked-markers>
+					{rowsOf(markerChips).map((chips, index) => (
+						<div key={index} style={styles.chipRow}>
+							{chips.map((chip) => (
+								<ChipButton key={`${chip.kind}-${chip.badge}-${chip.time}`} chip={chip} onClick={() => onPlay(row.id, chip.time)} />
+							))}
+						</div>
+					))}
+				</div>
+			)}
 		</div>
 	);
 };
+
+const ChipButton: React.FC<{ chip: TrackChip; onClick: () => void }> = ({ chip, onClick }) => (
+	<button
+		type="button"
+		style={styles.chip}
+		title={chip.label !== undefined ? `${chip.label} at ${chip.timeText} — click to jump here` : `Jump to ${chip.timeText}`}
+		onClick={onClick}
+	>
+		{chipText(chip)}
+	</button>
+);

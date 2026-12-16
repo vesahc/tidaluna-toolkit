@@ -486,7 +486,6 @@ export function buildMarkedRows(tracks: Record<string, TrackMarks>, meta: Record
 	rows.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) || a.id.localeCompare(b.id));
 	return rows;
 }
-
 export type MarkedSort = "title" | "artist" | "edited" | "added" | "published" | "bpm" | "key" | "duration" | "marks";
 
 export const MARKED_SORTS: { id: MarkedSort; label: string }[] = [
@@ -615,6 +614,17 @@ export function rowSummary(row: MarkedTrackRow): string {
 	if (slots > 0) parts.push(`${slots} cue${slots === 1 ? "" : "s"}`);
 	if (markers > 0) parts.push(`${markers} marker${markers === 1 ? "" : "s"}`);
 	return parts.join(" · ");
+}
+
+/** How many cue or marker chips fit on one line before the rest wrap to a new line below. */
+export const CHIPS_PER_ROW = 6;
+
+/** Split `items` into chunks of `perRow` (last chunk may be shorter). */
+export function rowsOf<T>(items: T[], perRow = CHIPS_PER_ROW): T[][] {
+	if (perRow < 1) return items.length === 0 ? [] : [items];
+	const rows: T[][] = [];
+	for (let i = 0; i < items.length; i += perRow) rows.push(items.slice(i, i + perRow));
+	return rows;
 }
 
 // #endregion
