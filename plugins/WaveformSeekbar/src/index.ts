@@ -2,6 +2,7 @@ import { ReactiveStore, Tracer, type LunaUnload } from "@luna/core";
 import { getPlaybackInfo, ipcRenderer, MediaItem, PlayState, Shortcut } from "@luna/lib";
 
 import {
+	addMarker,
 	clearSlot,
 	emptyMarks,
 	getSlot,
@@ -109,6 +110,12 @@ function clearCue(slot: number) {
 	const next = clearSlot(marks, slot);
 	if (next === marks) return false;
 	saveMarks(trackId, next);
+	return true;
+}
+
+function addMarkerAtPlayhead() {
+	if (trackId === undefined || duration <= 0) return false;
+	saveMarks(trackId, addMarker(marksFor(trackId), livePosition()));
 	return true;
 }
 
@@ -417,6 +424,12 @@ function registerShortcuts() {
 			action: () => setCue(slot),
 		});
 	}
+	Shortcut.register(unloads, {
+		id: "waveform-seekbar.marker.add",
+		keys: "M",
+		label: "Add a marker at the playhead",
+		action: () => addMarkerAtPlayhead(),
+	});
 	// Jump between every marker and cue on the track. Alt+Arrow is the default because
 	// PlayerKeyScroller (the shift+arrow skip plugin) owns Shift+ArrowLeft/Right.
 	Shortcut.register(unloads, {
