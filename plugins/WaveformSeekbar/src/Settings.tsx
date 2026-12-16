@@ -2,7 +2,7 @@ import { LunaSelectItem, LunaSelectSetting, LunaSettings, LunaSwitchSetting } fr
 
 import React from "react";
 
-import { settings, type ColorMode } from "./settings";
+import { settings, type ColorMode } from "./settingsStore";
 
 export const Settings = () => {
 	const [enabled, setEnabled] = React.useState(settings.enabled);

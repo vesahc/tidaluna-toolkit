@@ -18,7 +18,7 @@ import { peaksFromAudio } from "./decode";
 import { resolveDigitChord } from "./keys";
 import { LABEL_BAND, RAIL_HEIGHT, columnCount, fractionAtX, markIndexAtX, paintRail, type MarkerGlyph, type RailColors } from "./paint";
 import { PEAK_BUCKETS, packPeaks, shapeColumns, unpackPeaks } from "./peaks";
-import { settings } from "./settings";
+import { settings } from "./settingsStore";
 import { fetchTrackBytes } from "./stream.native";
 
 export { Settings } from "./Settings";
