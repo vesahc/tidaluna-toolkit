@@ -16,7 +16,7 @@ import {
 } from "./cues";
 import { peaksFromAudio } from "./decode";
 import { resolveDigitChord } from "./keys";
-import { RAIL_HEIGHT, columnCount, fractionAtX, markIndexAtX, paintRail, type MarkerGlyph, type RailColors } from "./paint";
+import { LABEL_BAND, RAIL_HEIGHT, columnCount, fractionAtX, markIndexAtX, paintRail, type MarkerGlyph, type RailColors } from "./paint";
 import { PEAK_BUCKETS, packPeaks, shapeColumns, unpackPeaks } from "./peaks";
 import { fetchTrackBytes } from "./stream.native";
 
@@ -38,7 +38,8 @@ interface PeaksStore {
 
 // Separate stores so writing a 600-byte peak array doesn't rewrite every track's marks.
 const marksStore = await ReactiveStore.getPluginStorage<MarksStore>("WaveformSeekbar.marks", { tracks: {} });
-const peaksStore = await ReactiveStore.getPluginStorage<PeaksStore>("WaveformSeekbar.peaks", { tracks: {} });
+// v2: 1200 buckets instead of 600, so old 600-bucket entries are ignored and recomputed
+const peaksStore = await ReactiveStore.getPluginStorage<PeaksStore>("WaveformSeekbar.peaks.v2", { tracks: {} });
 
 // #region Track state
 
@@ -281,11 +282,11 @@ function layoutRail(): boolean {
 	canvas.style.display = "block";
 	canvas.style.left = `${rect.left}px`;
 	canvas.style.width = `${rect.width}px`;
-	canvas.style.height = `${RAIL_HEIGHT}px`;
+	canvas.style.height = `${RAIL_HEIGHT + LABEL_BAND}px`;
 	canvas.style.top = `${rect.top + rect.height / 2 - RAIL_HEIGHT / 2}px`;
 	const dpr = Math.max(1, window.devicePixelRatio || 1);
 	const pw = Math.round(rect.width * dpr);
-	const ph = Math.round(RAIL_HEIGHT * dpr);
+	const ph = Math.round((RAIL_HEIGHT + LABEL_BAND) * dpr);
 	if (canvas.width !== pw || canvas.height !== ph) {
 		canvas.width = pw;
 		canvas.height = ph;
@@ -299,7 +300,7 @@ function drawRail() {
 	if (ctx === null) return;
 	const dpr = Math.max(1, window.devicePixelRatio || 1);
 	const width = rail.clientWidth;
-	const height = RAIL_HEIGHT;
+	const height = RAIL_HEIGHT + LABEL_BAND;
 	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
 	const peaks = trackId === undefined ? undefined : cachedPeaks(trackId);
@@ -321,6 +322,7 @@ function drawRail() {
 		hoverFrac,
 		hoverMarker,
 		revealLabels: hoverFrac !== null,
+		labelBand: LABEL_BAND,
 	});
 }
 
