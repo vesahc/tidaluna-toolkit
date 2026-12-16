@@ -90,7 +90,27 @@ function metaFromItem(item: MediaItem): TrackMeta {
 export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay }) => {
 	const [, setTick] = React.useState(0);
 	const [query, setQuery] = React.useState("");
+	// Clearance for the footer player (plugins can grow it taller); keeps the last row reachable
+	const [footerPad, setFooterPad] = React.useState(0);
 	React.useEffect(() => subscribeMarks(() => setTick((tick) => tick + 1)), []);
+	React.useEffect(() => {
+		const update = () => {
+			const footer = document.getElementById("footerPlayer");
+			if (footer === null) return setFooterPad(0);
+			const rect = footer.getBoundingClientRect();
+			const covered = rect.height > 0 ? Math.max(0, window.innerHeight - rect.top) : 0;
+			setFooterPad(covered > 0 ? Math.ceil(covered) + 24 : 0);
+		};
+		update();
+		const footer = document.getElementById("footerPlayer");
+		const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(update);
+		if (observer !== undefined && footer !== null) observer.observe(footer);
+		window.addEventListener("resize", update);
+		return () => {
+			observer?.disconnect();
+			window.removeEventListener("resize", update);
+		};
+	}, []);
 
 	const allRows = buildMarkedRows(marksStore.tracks, metaStore.tracks);
 	const rows = filterMarkedRows(allRows, query);
@@ -125,7 +145,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay }) => {
 	}, [missing]);
 
 	return (
-		<div style={styles.root} data-marked-tracks-root>
+		<div style={{ ...styles.root, paddingBottom: footerPad }} data-marked-tracks-root>
 			<div style={styles.header}>
 				<div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
 					<h2 style={styles.title}>Marked tracks</h2>
