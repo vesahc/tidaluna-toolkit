@@ -500,52 +500,60 @@ export const MARKED_SORTS: { id: MarkedSort; label: string }[] = [
 	{ id: "marks", label: "Most marks" },
 ];
 
-/** Copy of `rows` ordered by `sort`; missing values always sort last, ties fall back to title. */
-export function sortMarkedRows(rows: MarkedTrackRow[], sort: MarkedSort = "title"): MarkedTrackRow[] {
+export type SortDirection = "asc" | "desc";
+
+/** Natural direction for each sort: newest/most first for date and mark-count sorts, A-Z/numeric ascending otherwise. */
+export function defaultSortDirection(sort: MarkedSort): SortDirection {
+	return sort === "edited" || sort === "added" || sort === "published" || sort === "marks" ? "desc" : "asc";
+}
+
+/** Copy of `rows` ordered by `sort` and `direction` (defaults to the sort's natural direction); ties fall back to title. */
+export function sortMarkedRows(rows: MarkedTrackRow[], sort: MarkedSort = "title", direction: SortDirection = defaultSortDirection(sort)): MarkedTrackRow[] {
+	const desc = direction === "desc";
 	const byTitle = (a: MarkedTrackRow, b: MarkedTrackRow) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) || a.id.localeCompare(b.id);
-	const numberCompare = (a: number | undefined, b: number | undefined, descending: boolean) => {
+	const numberCompare = (a: number | undefined, b: number | undefined) => {
 		if (a === undefined && b === undefined) return 0;
 		if (a === undefined) return 1;
 		if (b === undefined) return -1;
-		return descending ? b - a : a - b;
+		return desc ? b - a : a - b;
 	};
-	const stringCompare = (a: string | undefined, b: string | undefined, descending: boolean) => {
+	const stringCompare = (a: string | undefined, b: string | undefined) => {
 		if (a === undefined && b === undefined) return 0;
 		if (a === undefined) return 1;
 		if (b === undefined) return -1;
 		const result = a.localeCompare(b, undefined, { sensitivity: "base" });
-		return descending ? -result : result;
+		return desc ? -result : result;
 	};
 	const sorted = [...rows];
 	sorted.sort((a, b) => {
 		let result = 0;
 		switch (sort) {
 			case "artist":
-				result = stringCompare(a.artist === "" ? undefined : a.artist, b.artist === "" ? undefined : b.artist, false);
+				result = stringCompare(a.artist === "" ? undefined : a.artist, b.artist === "" ? undefined : b.artist);
 				break;
 			case "edited":
-				result = numberCompare(a.updatedAt, b.updatedAt, true);
+				result = numberCompare(a.updatedAt, b.updatedAt);
 				break;
 			case "added":
-				result = numberCompare(a.addedAt, b.addedAt, true);
+				result = numberCompare(a.addedAt, b.addedAt);
 				break;
 			case "published":
-				result = stringCompare(a.publishedAt, b.publishedAt, true);
+				result = stringCompare(a.publishedAt, b.publishedAt);
 				break;
 			case "bpm":
-				result = numberCompare(a.bpm, b.bpm, false);
+				result = numberCompare(a.bpm, b.bpm);
 				break;
 			case "key":
-				result = numberCompare(camelotOrder(a.camelot), camelotOrder(b.camelot), false);
+				result = numberCompare(camelotOrder(a.camelot), camelotOrder(b.camelot));
 				break;
 			case "duration":
-				result = numberCompare(a.duration > 0 ? a.duration : undefined, b.duration > 0 ? b.duration : undefined, false);
+				result = numberCompare(a.duration > 0 ? a.duration : undefined, b.duration > 0 ? b.duration : undefined);
 				break;
 			case "marks":
-				result = numberCompare(a.chips.length, b.chips.length, true);
+				result = numberCompare(a.chips.length, b.chips.length);
 				break;
 			default:
-				result = 0;
+				result = stringCompare(a.title, b.title);
 		}
 		return result !== 0 ? result : byTitle(a, b);
 	});

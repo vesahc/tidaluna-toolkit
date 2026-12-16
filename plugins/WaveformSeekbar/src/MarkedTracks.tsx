@@ -7,6 +7,7 @@ import {
 	buildMarkedRows,
 	camelotColor,
 	dayStamp,
+	defaultSortDirection,
 	filterMarkedRows,
 	formatTime,
 	parseTags,
@@ -14,6 +15,7 @@ import {
 	sortMarkedRows,
 	type MarkedSort,
 	type MarkedTrackRow,
+	type SortDirection,
 	type TrackChip,
 	type TrackMeta,
 } from "./cues";
@@ -57,6 +59,7 @@ const styles = {
 	subtitle: { opacity: 0.65, fontSize: 12 } as React.CSSProperties,
 	controls: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", flex: "1 1 280px", justifyContent: "flex-end" } as React.CSSProperties,
 	sort: { ...controlStyle, flex: "0 0 auto" },
+	sortDir: { ...controlStyle, flex: "0 0 auto", cursor: "pointer", padding: "6px 9px", minWidth: 32, textAlign: "center" } as React.CSSProperties,
 	refresh: { ...controlStyle, flex: "0 0 auto", cursor: "pointer", opacity: 0.85 } as React.CSSProperties,
 	filter: { ...controlStyle, flex: "1 1 180px", minWidth: 140, maxWidth: 340 },
 	list: { display: "flex", flexDirection: "column", borderTop: `1px solid ${border}` } as React.CSSProperties,
@@ -229,6 +232,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 	const [, setTick] = React.useState(0);
 	const [query, setQuery] = React.useState("");
 	const [sort, setSort] = React.useState<MarkedSort>("title");
+	const [sortDir, setSortDir] = React.useState<SortDirection>(() => defaultSortDirection("title"));
 	// Clearance for the footer player (plugins can grow it taller); keeps the last row reachable
 	const [footerPad, setFooterPad] = React.useState(0);
 	const [menu, setMenu] = React.useState<{ x: number; y: number; row: MarkedTrackRow } | undefined>(undefined);
@@ -268,7 +272,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 	}, [menu]);
 
 	const allRows = buildMarkedRows(marksStore.tracks, metaStore.tracks);
-	const rows = sortMarkedRows(filterMarkedRows(allRows, query), sort);
+	const rows = sortMarkedRows(filterMarkedRows(allRows, query), sort, sortDir);
 
 	// Tracks marked before metadata caching existed (or whose key/BPM/genre lookup never ran) resolve lazily
 	const missing = allRows
@@ -337,13 +341,31 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 					>
 						{pendingMeta ? "Refreshing metadata…" : "Refresh metadata"}
 					</button>
-					<select style={styles.sort} value={sort} aria-label="Sort marked tracks" onChange={(event) => setSort(event.target.value as MarkedSort)}>
+					<select
+						style={styles.sort}
+						value={sort}
+						aria-label="Sort marked tracks"
+						onChange={(event) => {
+							const next = event.target.value as MarkedSort;
+							setSort(next);
+							setSortDir(defaultSortDirection(next));
+						}}
+					>
 						{MARKED_SORTS.map((option) => (
 							<option key={option.id} value={option.id}>
 								{option.label}
 							</option>
 						))}
 					</select>
+					<button
+						type="button"
+						style={styles.sortDir}
+						aria-label={sortDir === "desc" ? "Sorted descending — switch to ascending" : "Sorted ascending — switch to descending"}
+						title={sortDir === "desc" ? "Descending (click for ascending)" : "Ascending (click for descending)"}
+						onClick={() => setSortDir((direction) => (direction === "asc" ? "desc" : "asc"))}
+					>
+						{sortDir === "desc" ? "↓" : "↑"}
+					</button>
 					<input
 						type="search"
 						value={query}

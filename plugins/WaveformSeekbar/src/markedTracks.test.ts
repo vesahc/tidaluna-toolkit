@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addMarker, bpmColor, buildMarkedRows, camelotColor, camelotOrder, emptyMarks, filterMarkedRows, keyDisplay, normalizeTags, parseTags, rowSummary, setSlot, sortMarkedRows } from "./cues.ts";
+import { addMarker, bpmColor, buildMarkedRows, camelotColor, camelotOrder, defaultSortDirection, emptyMarks, filterMarkedRows, keyDisplay, normalizeTags, parseTags, rowSummary, setSlot, sortMarkedRows } from "./cues.ts";
 
 test("buildMarkedRows lists only tracks with marks, sorted by title, with sorted chips", () => {
 	let b = setSlot(emptyMarks(), 1, 42);
@@ -174,4 +174,17 @@ test("camelotColor and bpmColor give stable, distinct colours", () => {
 	assert.equal(bpmColor(200), "hsl(0 80% 64%)", "clamped at the fast end");
 	assert.equal(bpmColor(undefined), undefined);
 	assert.notEqual(bpmColor(90), bpmColor(140));
+});
+
+test("sort direction flips order; date and mark sorts default to descending", () => {
+	const rows = buildMarkedRows(
+		{ "1": setSlot(emptyMarks(), 1, 1), "2": setSlot(emptyMarks(), 1, 1), "3": setSlot(emptyMarks(), 1, 1) },
+		{ "1": { title: "A", addedAt: 1000, updatedAt: 3000 }, "2": { title: "B", addedAt: 3000, updatedAt: 1000 }, "3": { title: "C" } },
+	);
+	assert.equal(defaultSortDirection("added"), "desc");
+	assert.equal(defaultSortDirection("title"), "asc");
+	assert.deepEqual(sortMarkedRows(rows, "added").map((r) => r.title), ["B", "A", "C"]);
+	assert.deepEqual(sortMarkedRows(rows, "added", "asc").map((r) => r.title), ["A", "B", "C"], "unknown last either way");
+	assert.deepEqual(sortMarkedRows(rows, "title", "desc").map((r) => r.title), ["C", "B", "A"]);
+	assert.deepEqual(sortMarkedRows(rows, "edited").map((r) => r.title), ["A", "B", "C"]);
 });

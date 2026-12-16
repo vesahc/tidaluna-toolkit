@@ -32,7 +32,7 @@ and **hot cues** per track.
   genre, release date, date added, cue/marker counts and the cue/marker times as chips
   (`1 · 0:42`, `M1 intro · 1:05`). Click a track to play it, or a chip to play and jump to
   that mark. Sort by title, artist, recently edited, date added, date published, BPM, key,
-  duration or most marks. Filter with free text or tokens (`tag:drums`, `genre:funk`,
+  duration or most marks, with an arrow button to flip ascending/descending. Filter with free text or tokens (`tag:drums`, `genre:funk`,
   `key:8A`, `bpm:85-110`, `has:cues`, `has:markers`, `added:2026-12`, `published:2019`).
   Right-click a row to play it or clear its hot cues, markers or both (undoable with
   `Cmd`/`Ctrl`+`Z`). Key is colour-coded per Camelot wheel position (B brighter than A) and
