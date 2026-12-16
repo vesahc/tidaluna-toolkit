@@ -11,7 +11,6 @@ import {
 	filterMarkedRows,
 	formatTime,
 	parseTags,
-	rowSummary,
 	sortMarkedRows,
 	type MarkedSort,
 	type MarkedTrackRow,
@@ -71,7 +70,10 @@ const styles = {
 		borderBottom: `1px solid ${border}`,
 	} as React.CSSProperties,
 	rowTop: { display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16 } as React.CSSProperties,
-	main: { minWidth: 0, display: "flex", flexDirection: "column", gap: 2 } as React.CSSProperties,
+	main: { minWidth: 0, display: "flex", flexDirection: "column", gap: 3 } as React.CSSProperties,
+	headline: { display: "flex", alignItems: "baseline", gap: "3px 10px", flexWrap: "wrap", minWidth: 0 } as React.CSSProperties,
+	trackTitle: { opacity: 0.72, fontSize: 13 } as React.CSSProperties,
+	genre: { opacity: 0.75, fontSize: 12 } as React.CSSProperties,
 	name: {
 		fontWeight: 600,
 		whiteSpace: "nowrap",
@@ -205,25 +207,22 @@ async function metaFromItem(item: MediaItem): Promise<TrackMeta> {
 	return meta;
 }
 
-/** Metadata line pieces: genre · key (Camelot coloured) · BPM (tempo coloured) · release date · date added. */
-function metaPieces(row: MarkedTrackRow): React.ReactNode[] {
-	const parts: React.ReactNode[] = [<span key="summary">{rowSummary(row)}</span>];
-	if (row.genre !== undefined) parts.push(<span key="genre">{row.genre}</span>);
-	if (row.key !== undefined)
-		parts.push(
-			<span key="key" style={{ color: camelotColor(row.camelot), fontWeight: 600 }} title={row.camelot !== undefined ? `Camelot ${row.camelot}` : "Musical key"}>
-				{row.key}
-			</span>,
-		);
-	if (row.bpm !== undefined)
-		parts.push(
-			<span key="bpm" style={{ color: bpmColor(row.bpm), fontWeight: 600 }} title="Tempo">
-				{Number.isInteger(row.bpm) ? row.bpm : Math.round(row.bpm * 10) / 10} BPM
-			</span>,
-		);
-	if (row.publishedAt !== undefined) parts.push(<span key="published">released {row.publishedAt}</span>);
-	if (row.addedAt !== undefined) parts.push(<span key="added">added {dayStamp(row.addedAt)}</span>);
-	return parts.flatMap((part, index) => (index === 0 ? [part] : [<span key={`sep-${index}`}> · </span>, part]));
+/** Genres inline beside the artist and title; key and BPM carry their colours. */
+function headlineParts(row: MarkedTrackRow): { genre?: string; key?: string; camelot?: string; bpm?: string; bpmColorValue?: string } {
+	return {
+		genre: row.genre,
+		key: row.key,
+		camelot: row.camelot,
+		bpm: row.bpm !== undefined ? `${Number.isInteger(row.bpm) ? row.bpm : Math.round(row.bpm * 10) / 10} BPM` : undefined,
+		bpmColorValue: bpmColor(row.bpm),
+	};
+}
+
+function datesLine(row: MarkedTrackRow): string {
+	const parts: string[] = [];
+	if (row.publishedAt !== undefined) parts.push(`released ${row.publishedAt}`);
+	if (row.addedAt !== undefined) parts.push(`added ${dayStamp(row.addedAt)}`);
+	return parts.join(" · ");
 }
 
 const TAG_POOL_ID = "waveform-seekbar-tag-pool";
@@ -474,7 +473,8 @@ interface MarkedTrackItemProps {
 const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, onPlay, onSetTags, onContextMenu }) => {
 	const [editingTags, setEditingTags] = React.useState(false);
 	const [tagInput, setTagInput] = React.useState("");
-	const meta = metaPieces(row);
+	const headline = headlineParts(row);
+	const dates = datesLine(row);
 
 	const commitTags = () => {
 		const added = parseTags(tagInput);
@@ -494,11 +494,24 @@ const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, onPlay, onSetTag
 		<div style={styles.row} data-marked-track={row.id} onContextMenu={onContextMenu}>
 			<div style={styles.rowTop}>
 				<div style={styles.main}>
-					<button type="button" style={styles.name} title={`Play ${row.title}`} onClick={() => onPlay(row.id)}>
-						{row.artist !== "" ? row.artist : "Unknown artist"}
-					</button>
-					<span style={styles.artist}>{row.title}</span>
-					<span style={styles.meta}>{meta}</span>
+					<div style={styles.headline}>
+						<button type="button" style={styles.name} title={`Play ${row.title}`} onClick={() => onPlay(row.id)}>
+							{row.artist !== "" ? row.artist : "Unknown artist"}
+						</button>
+						<span style={styles.trackTitle}>{row.title}</span>
+						{headline.genre !== undefined && <span style={styles.genre}>{headline.genre}</span>}
+						{headline.key !== undefined && (
+							<span style={{ color: camelotColor(headline.camelot), fontWeight: 600, fontSize: 12 }} title={headline.camelot !== undefined ? `Camelot ${headline.camelot}` : "Musical key"}>
+								{headline.key}
+							</span>
+						)}
+						{headline.bpm !== undefined && (
+							<span style={{ color: headline.bpmColorValue, fontWeight: 600, fontSize: 12 }} title="Tempo">
+								{headline.bpm}
+							</span>
+						)}
+					</div>
+					{dates !== "" && <span style={styles.meta}>{dates}</span>}
 					<div style={styles.tags}>
 						{row.tags.map((tag) => (
 							<span key={tag} style={styles.tag}>
