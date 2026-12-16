@@ -22,6 +22,7 @@ bar sits, and adds **markers** and **cue points** per track.
 | `1`–`9`, `0` (slot 10) | Jump to that slot's cue (no-op when empty) |
 | `Cmd`+digit (macOS) / `Ctrl`+digit (Win/Linux) | Set the slot at the playhead |
 | `Shift`+`Backspace`+digit | Clear that slot |
+| `M` | Add a marker at the playhead |
 | `Alt`+`←` / `Alt`+`→`, or `[` / `]` | Jump to the previous / next marker or cue (wraps around) |
 
 Jump, set and prev/next are registered through `@luna/lib`'s `Shortcut`, so they can be
