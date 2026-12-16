@@ -34,6 +34,7 @@ import { PEAK_BUCKETS, packPeaks, shapeColumns, unpackPeaks } from "./peaks";
 import { settings } from "./settingsStore";
 import { fetchTrackBytes } from "./stream.native";
 import { onSettingsChanged } from "./runtime";
+import { followViewport, FULL_VIEWPORT, isZoomed, panViewport, trackFrac, viewFrac, visibleBuckets, zoomViewport, type Viewport } from "./viewport";
 
 export { Settings } from "./Settings";
 
@@ -69,6 +70,7 @@ function setTrack(item: MediaItem | undefined) {
 	scrubFrac = null;
 	scrubbed = false;
 	hoverFrac = null;
+	viewport = FULL_VIEWPORT;
 	// The new track starts at 0: don't carry the previous track's position (or jump target) over
 	// until the player's first media.currenttime signal for it arrives
 	lastPosition = 0;
@@ -424,13 +426,15 @@ function cancelPrefetch() {
 }
 
 // Unpacking and shaping the stored peaks is per-track work, not per-frame: memoise the last
-// (packed peaks, column count) pair so the 60 fps redraw only re-shapes when either changes.
-let columnsMemo: { packed: string; cols: number; columns: number[] } | undefined;
-function columnsFor(id: string, cols: number): number[] | undefined {
+// (packed peaks, column count, viewport) tuple so the 60 fps redraw only re-shapes when one changes.
+let columnsMemo: { packed: string; cols: number; view: string; columns: number[] } | undefined;
+function columnsFor(id: string, cols: number, view: Viewport): number[] | undefined {
 	const packed = peaksStore.tracks[id];
 	if (packed === undefined) return undefined;
-	if (columnsMemo?.packed !== packed || columnsMemo.cols !== cols) {
-		columnsMemo = { packed, cols, columns: shapeColumns(unpackPeaks(packed), cols) };
+	const viewKey = `${view.start}|${view.end}`;
+	if (columnsMemo?.packed !== packed || columnsMemo.cols !== cols || columnsMemo.view !== viewKey) {
+		const peaks = unpackPeaks(packed);
+		columnsMemo = { packed, cols, view: viewKey, columns: shapeColumns(visibleBuckets(peaks, view), cols) };
 	}
 	return columnsMemo.columns;
 }
@@ -493,6 +497,8 @@ let scrubbed = false;
 // labels at its ends stay visible, and the waveform is drawn between them
 let waveLeft = 0;
 let waveWidth = 0;
+/** Slice of the track shown on the rail; the whole track until zoomed with the wheel. */
+let viewport: Viewport = FULL_VIEWPORT;
 
 const isMac = /Mac/.test(navigator.platform || navigator.userAgent);
 
@@ -618,6 +624,7 @@ function ensureRail(): HTMLCanvasElement {
 	canvas.addEventListener("pointercancel", onPointerUp);
 	canvas.addEventListener("pointerleave", onPointerLeave);
 	canvas.addEventListener("contextmenu", onContextMenu);
+	canvas.addEventListener("wheel", onWheel, { passive: false });
 	unloads.add(() => {
 		canvas.removeEventListener("pointerdown", onPointerDown);
 		canvas.removeEventListener("pointermove", onPointerMove);
@@ -625,6 +632,7 @@ function ensureRail(): HTMLCanvasElement {
 		canvas.removeEventListener("pointercancel", onPointerUp);
 		canvas.removeEventListener("pointerleave", onPointerLeave);
 		canvas.removeEventListener("contextmenu", onContextMenu);
+		canvas.removeEventListener("wheel", onWheel);
 		canvas.remove();
 		restoreStock();
 		controlsShift = restoreShift(controlsShift);
@@ -744,14 +752,22 @@ function drawRail() {
 	ctx.save();
 	ctx.translate(waveLeft, 0);
 
-	const columns = trackId === undefined ? undefined : columnsFor(trackId, columnCount(width));
-
 	const position = scrubFrac !== null && duration > 0 ? scrubFrac * duration : livePosition();
-	const playedFrac = duration > 0 ? Math.min(1, Math.max(0, position / duration)) : 0;
+	const playedTrackFrac = duration > 0 ? Math.min(1, Math.max(0, position / duration)) : 0;
+	// While zoomed and playing, page the window along with the playhead so it never runs out of view
+	if (PlayState.playing && scrubFrac === null && isZoomed(viewport)) viewport = followViewport(viewport, playedTrackFrac);
+	const playedFrac = viewFrac(viewport, playedTrackFrac);
 
-	const glyphs = draggedGlyphs();
+	const columns = trackId === undefined ? undefined : columnsFor(trackId, columnCount(width), viewport);
+
+	// Glyphs in view space; markers outside the zoom window are not drawn
+	const glyphs = draggedGlyphs()
+		.map((glyph) => ({ ...glyph, frac: viewFrac(viewport, glyph.frac) }))
+		.filter((glyph) => glyph.frac >= 0 && glyph.frac <= 1);
 	const dragging = draggingMark !== undefined;
-	const hoverMarker = dragging ? glyphs.findIndex((g) => matchesRef(g, draggingMark!.ref)) : hoverFrac === null ? undefined : markIndexAtX(glyphs, hoverFrac * width, width);
+	const hoverView = hoverFrac === null ? null : viewFrac(viewport, hoverFrac);
+	const hoverInView = hoverView !== null && hoverView >= 0 && hoverView <= 1;
+	const hoverMarker = dragging ? glyphs.findIndex((g) => matchesRef(g, draggingMark!.ref)) : hoverView === null || !hoverInView ? undefined : markIndexAtX(glyphs, hoverView * width, width);
 
 	paintRail(ctx, {
 		width,
@@ -760,13 +776,43 @@ function drawRail() {
 		playedFrac,
 		colors: railColors(),
 		markers: glyphs,
-		hoverFrac: dragging ? null : hoverFrac,
+		hoverFrac: dragging || !hoverInView ? null : hoverView,
 		hoverMarker: hoverMarker === -1 ? undefined : hoverMarker,
-		revealLabels: !dragging && hoverFrac !== null,
+		revealLabels: !dragging && hoverInView,
 		labelBand: LABEL_BAND,
 		colorMode: settings.colorMode,
 	});
 	ctx.restore();
+}
+
+/** Marker index under a track fraction, in the current zoom window; undefined when none is near. */
+function hitMark(glyphs: readonly MarkerGlyph[], frac: number): number | undefined {
+	const screen = viewFrac(viewport, frac);
+	if (screen < 0 || screen > 1) return undefined;
+	return markIndexAtX(glyphs, screen * waveWidth, waveWidth);
+}
+
+/** Wheel over the rail: zoom around the pointer, pan while zoomed with horizontal scroll / Shift. */
+function onWheel(event: WheelEvent) {
+	if (trackId === undefined || duration <= 0 || !settings.enabled || !settings.zoom) return;
+	event.preventDefault();
+	event.stopPropagation();
+	const span = viewport.end - viewport.start;
+	const panDelta = event.shiftKey ? event.deltaY : event.deltaX;
+	const zooming = !event.shiftKey && Math.abs(event.deltaY) >= Math.abs(event.deltaX);
+	if (!zooming) {
+		if (!isZoomed(viewport)) return;
+		const length = Math.max(1, waveWidth);
+		viewport = panViewport(viewport, (panDelta / length) * span);
+		requestDraw();
+		return;
+	}
+	const rect = rail?.getBoundingClientRect();
+	if (rect === undefined) return;
+	const focus = trackFrac(viewport, fractionAtX(event.clientX - rect.left - waveLeft, waveWidth));
+	const delta = Math.max(-240, Math.min(240, event.deltaY));
+	viewport = zoomViewport(viewport, focus, Math.exp(-delta * 0.002));
+	requestDraw();
 }
 
 function requestDraw() {
@@ -875,7 +921,7 @@ function openLabelEditor(glyph: MarkerGlyph) {
 	if (glyph.markerIndex === undefined || rail === undefined) return;
 	closeLabelEditor(false);
 	const rect = rail.getBoundingClientRect();
-	const x = rect.left + waveLeft + glyph.frac * waveWidth;
+	const x = rect.left + waveLeft + viewFrac(viewport, glyph.frac) * waveWidth;
 	const width = 160;
 	const input = document.createElement("input");
 	input.type = "text";
@@ -930,7 +976,7 @@ function openLabelEditor(glyph: MarkerGlyph) {
 function localFrac(event: PointerEvent): number {
 	if (rail === undefined) return 0;
 	const rect = rail.getBoundingClientRect();
-	return fractionAtX(event.clientX - rect.left - waveLeft, waveWidth);
+	return trackFrac(viewport, fractionAtX(event.clientX - rect.left - waveLeft, waveWidth));
 }
 
 function onPointerDown(event: PointerEvent) {
@@ -938,7 +984,7 @@ function onPointerDown(event: PointerEvent) {
 	const frac = localFrac(event);
 	// Pressing a notch grabs the mark instead of scrubbing the waveform
 	const glyphs = glyphsFor();
-	const hit = markIndexAtX(glyphs, frac * waveWidth, waveWidth);
+	const hit = hitMark(glyphs, frac);
 	if (hit !== undefined) {
 		const glyph = glyphs[hit]!;
 		const key = refKey(glyph.slot, glyph.markerIndex);
@@ -980,7 +1026,7 @@ function onPointerMove(event: PointerEvent) {
 	if (scrubbed) scrubFrac = hoverFrac;
 	else if (rail !== undefined) {
 		const glyphs = glyphsFor();
-		rail.style.cursor = markIndexAtX(glyphs, frac * waveWidth, waveWidth) === undefined ? "pointer" : "grab";
+		rail.style.cursor = hitMark(glyphs, frac) === undefined ? "pointer" : "grab";
 	}
 	requestDraw();
 }
@@ -1038,7 +1084,7 @@ function onContextMenu(event: MouseEvent) {
 	if (trackId === undefined || rail === undefined || duration <= 0) return;
 	const rect = rail.getBoundingClientRect();
 	const glyphs = glyphsFor();
-	const index = markIndexAtX(glyphs, event.clientX - rect.left - waveLeft, waveWidth);
+	const index = hitMark(glyphs, trackFrac(viewport, fractionAtX(event.clientX - rect.left - waveLeft, waveWidth)));
 	if (index === undefined) return;
 	const glyph = glyphs[index]!;
 	event.preventDefault();
@@ -1233,6 +1279,13 @@ function registerShortcuts() {
 /** Shift + Cmd/Ctrl + digit clears that hot cue slot. Matched on event.code because Shift+digit
  *  changes event.key to a symbol ("!", "@", ...) on many layouts. */
 function onKeyDown(event: KeyboardEvent) {
+	if (event.key === "Escape" && isZoomed(viewport) && !Shortcut.isTyping(event) && !Shortcut.isInPopup(event)) {
+		event.preventDefault();
+		event.stopPropagation();
+		viewport = FULL_VIEWPORT;
+		requestDraw();
+		return;
+	}
 	if (!settings.hotkeys || !event.shiftKey) return;
 	const primary = isMac ? event.metaKey : event.ctrlKey;
 	const foreign = isMac ? event.ctrlKey : event.metaKey;
@@ -1277,6 +1330,7 @@ const initial = await MediaItem.fromPlaybackContext().catch((err) => {
 if (initial !== undefined) setTrack(initial);
 
 const offSettings = onSettingsChanged(() => {
+	if (!settings.zoom) viewport = FULL_VIEWPORT;
 	if (!settings.enabled) {
 		cancelPrefetch();
 		stopLoop();

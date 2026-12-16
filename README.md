@@ -52,6 +52,12 @@ and **hot cues** per track.
   order or appends them to one of your existing playlists.
 - **Click/drag to seek** — drag across the rail (or the gaps between controls) to scrubs
   the fill and fires a single `PlayState.seek` on release.
+- **Wheel zoom** — scroll the wheel over the rail to zoom around the pointer (up to 50×
+  the whole track); horizontal trackpad scroll or Shift+wheel pans while zoomed, and `Esc`
+  returns to the whole track. While zoomed and playing the window follows the playhead.
+  Cues placed while zoomed land at the stored 1200-bucket resolution (~0.2 s per bucket on a
+  four-minute track), so the zoom helps placement, not the underlying analysis detail.
+  Turn **Wheel zoom** off in the settings to ignore scrolling over the rail and keep the full track.
 
 ## Install
 
@@ -80,6 +86,7 @@ or add that URL as a store. Updates arrive through the Plugin Store.
 | `Alt`+`←` / `Alt`+`→` | Jump to the previous / next marker or cue (wraps around) |
 | `Alt`+`Shift`+`←` / `→` | Nudge the nearest mark (within 2 s of the playhead) 10 ms earlier / later |
 | `Cmd`/`Ctrl`+`Alt`+`Shift`+`←` / `→` | Nudge the nearest mark 100 ms earlier / later |
+| `Esc` | Leave the zoomed waveform (whole track) |
 
 Jump, set and prev/next are registered through `@luna/lib`'s `Shortcut`, so they can be
 rebound in Luna Settings. Clearing a single hot cue slot (`Cmd`/`Ctrl`+`Shift`+digit) is matched on `event.code` by the
@@ -99,6 +106,7 @@ Luna Settings → Plugins → Waveform Seekbar:
 - **Colours** — power ramp (light cyan → dark teal), TidaLuna accent `#31d8ff`, or monochrome.
 - **Lift playback controls** — move TIDAL's playback buttons up to clear the rail (off keeps TIDAL's layout untouched).
 - **Marked tracks page** — off hides the Marked tracks tab and its profile-menu entry and pauses background metadata lookups for the page; marks, metadata, tags and saved views stay in storage and come back when re-enabled.
+- **Wheel zoom** — on/off for wheel/trackpad zoom over the rail; off ignores scrolling over the rail and keeps the whole track in view.
 
 ## Storage
 

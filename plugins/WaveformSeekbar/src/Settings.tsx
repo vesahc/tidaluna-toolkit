@@ -12,6 +12,7 @@ export const Settings = () => {
 	const [colorMode, setColorMode] = React.useState<ColorMode>(settings.colorMode);
 	const [liftControls, setLiftControls] = React.useState(settings.liftControls);
 	const [showMarkedTracks, setShowMarkedTracks] = React.useState(settings.showMarkedTracks);
+	const [zoom, setZoom] = React.useState(settings.zoom);
 
 	return (
 		<LunaSettings>
@@ -99,6 +100,15 @@ export const Settings = () => {
 				onChange={(_, checked) => {
 					setShowMarkedTracks((settings.showMarkedTracks = checked));
 					setMarkedTracksPageVisible(checked);
+					notifySettingsChanged();
+				}}
+			/>
+			<LunaSwitchSetting
+				title="Wheel zoom"
+				desc="Scroll the wheel over the waveform to zoom around the pointer; horizontal scroll or Shift+wheel pans, Esc returns to the whole track. Turn off to keep the full track and ignore scrolling over the rail."
+				checked={zoom}
+				onChange={(_, checked) => {
+					setZoom((settings.zoom = checked));
 					notifySettingsChanged();
 				}}
 			/>
