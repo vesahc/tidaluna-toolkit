@@ -44,6 +44,15 @@ it, set its `changeBy` to the skip size you want. `[`/`]` were dropped as defaul
 on Latin American layouts the brackets are AltGr combinations and land in TIDAL's search
 field instead.
 
+## Settings
+
+Luna Settings → Plugins → Waveform Seekbar:
+
+- **Show waveform** — off restores TIDAL's own seekbar and layout.
+- **Cue and marker hotkeys** — on/off for `1`–`0`, `Cmd`/`Ctrl`+digit, `Shift`+`Backspace`+digit, `M`, `Alt`+arrows.
+- **Colours** — power ramp (light cyan → dark teal), TidaLuna accent `#31d8ff`, or monochrome.
+- **Lift playback controls** — move TIDAL's playback buttons up to clear the rail (off keeps TIDAL's layout untouched).
+
 ## Storage
 
 Two entries in Luna's plugin storage (`@luna/pluginStorage` IndexedDB), keyed by TIDAL
