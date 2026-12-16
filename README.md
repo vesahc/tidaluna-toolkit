@@ -8,7 +8,10 @@ bar sits, and adds **markers** and **cue points** per track.
   cached per track ID, so second plays are instant. Falls back to a hairline when a track
   has no waveform (video, decode failure).
 - **Cue slots** — ten per track, one per number key.
-- **Markers** — labelled time marks (`{ time, label? }`), sorted per track.
+- **Markers and cues on the rail** — each cue slot and labelled marker draws a faint 1 px
+  hairline through the waveform and a small notch on the top edge; the nearest one
+  brightens under the pointer, and while hovering or dragging the rail shows slot numbers
+  and labels beside the notches. Right-click a notch (or cue) to remove it.
 - **Click/drag to seek** — the rail moves its fill while dragging and fires a single
   `PlayState.seek` on release. Right-click a marker to delete it.
 
@@ -19,11 +22,14 @@ bar sits, and adds **markers** and **cue points** per track.
 | `1`–`9`, `0` (slot 10) | Jump to that slot's cue (no-op when empty) |
 | `Cmd`+digit (macOS) / `Ctrl`+digit (Win/Linux) | Set the slot at the playhead |
 | `Shift`+`Backspace`+digit | Clear that slot |
+| `Alt`+`←` / `Alt`+`→`, or `[` / `]` | Jump to the previous / next marker or cue (wraps around) |
 
-Jump and set are registered through `@luna/lib`'s `Shortcut`, so they can be rebound in
-Luna Settings. The delete chord cannot be expressed there (its normaliser allows
-modifiers plus one key only), so it is handled by the plugin's own listener and will not
-appear in the rebinding list.
+Jump, set and prev/next are registered through `@luna/lib`'s `Shortcut`, so they can be
+rebound in Luna Settings. The delete chord cannot be expressed there (its normaliser
+allows modifiers plus one key only), so it is handled by the plugin's own listener and
+will not appear in the rebinding list. The prev/next defaults avoid `Shift`+arrows
+because `@foukapik/PlayerKeyScroller` (the skip-10-seconds plugin) owns those; if you use
+it, set its `changeBy` to the skip size you want.
 
 ## Storage
 
