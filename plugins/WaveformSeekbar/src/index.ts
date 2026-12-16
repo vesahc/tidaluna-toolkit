@@ -5,7 +5,6 @@ import {
 	addMarker,
 	clearSlot,
 	emptyMarks,
-	formatTime,
 	getSlot,
 	nextCheckpoint,
 	normalizeMarks,
@@ -212,6 +211,10 @@ let rafHandle = 0;
 let hoverFrac: number | null = null;
 let scrubFrac: number | null = null;
 let scrubbed = false;
+// Waveform span inside the canvas: the canvas spans the whole seekbar row so TIDAL's time
+// labels at its ends stay visible, and the waveform is drawn between them
+let waveLeft = 0;
+let waveWidth = 0;
 
 const isMac = /Mac/.test(navigator.platform || navigator.userAgent);
 
@@ -234,8 +237,7 @@ function trackRect(bar: HTMLElement): { left: number; top: number; bottom: numbe
 
 /**
  * The seekbar row (`_scrubberRow_...`): the ancestor of #progressBar that holds the bar and
- * its time labels. TIDAL's centre section stacks the playback buttons over this row, with
- * ~29 px of free space above the buttons and ~30 px below the row.
+ * its time labels.
  */
 function seekbarRow(footer: HTMLElement, bar: HTMLElement): HTMLElement | undefined {
 	const br = bar.getBoundingClientRect();
@@ -246,8 +248,8 @@ function seekbarRow(footer: HTMLElement, bar: HTMLElement): HTMLElement | undefi
 	return undefined;
 }
 
-// TIDAL's own seekbar (the grey track and the white fill it grows) is hidden while the rail
-// is showing, so the played waveform replaces it instead of sitting on top of it.
+// TIDAL's own seekbar visuals (the grey track and the white fill it grows) are hidden while
+// the rail is showing, so the played waveform replaces them instead of sitting on top of it.
 const hiddenStock = new Map<HTMLElement, string>();
 function hideStock(els: HTMLElement[]) {
 	for (const el of els) {
@@ -261,30 +263,55 @@ function restoreStock() {
 	hiddenStock.clear();
 }
 
-// Shifting the centre section up keeps the playback buttons clear of the rail, which sits
-// in the space below the seekbar row. The shift is composed with whatever transform the
-// section already has (TIDAL's or another plugin's) and only written when it changes.
-let raisedSection: { el: HTMLElement; shift: number; suffix: string } | undefined;
-function applySectionShift(section: HTMLElement, shift: number) {
-	if (raisedSection !== undefined && raisedSection.el !== section) restoreSectionShift();
-	const next = Math.max(0, Math.round(shift));
-	if (raisedSection === undefined) raisedSection = { el: section, shift: 0, suffix: "" };
-	const rs = raisedSection;
-	if (rs.shift === next) return;
-	const current = section.style.transform;
-	// Strip our previous suffix to leave whatever transform TIDAL or another plugin set
-	let external = current;
-	if (rs.suffix !== "" && current.endsWith(rs.suffix)) external = current.slice(0, -rs.suffix.length).trim();
-	rs.suffix = next === 0 ? "" : `translateY(${-next}px)`;
-	rs.shift = next;
-	section.style.transform = [external, rs.suffix].filter((part) => part !== "").join(" ");
+const TIME_TEXT = /^-?\d{1,2}:\d{2}$/;
+/**
+ * Inside the seekbar row, hide everything that is not a time label (track line, fill, thumb),
+ * keeping the row and the leaves whose text is a time. Returns true if this element holds a time.
+ */
+function hideNonTimes(el: HTMLElement, bar: HTMLElement): boolean {
+	if (el === bar) {
+		hideStock([el]);
+		return false;
+	}
+	const kids = Array.from(el.children) as HTMLElement[];
+	if (kids.length === 0) {
+		if (TIME_TEXT.test((el.textContent ?? "").trim())) return true;
+		hideStock([el]);
+		return false;
+	}
+	let hasTime = false;
+	for (const kid of kids) if (hideNonTimes(kid, bar)) hasTime = true;
+	if (!hasTime) hideStock([el]);
+	return hasTime;
 }
-function restoreSectionShift() {
-	if (raisedSection === undefined) return;
-	const { el, suffix } = raisedSection;
+
+// Lifting the playback controls row a few px keeps it clear of the rail, which is centred on
+// the seekbar row. The shift composes with any transform already on the element and is only
+// written when it changes; unload restores TIDAL's own layout.
+interface ShiftState {
+	el: HTMLElement;
+	shift: number;
+	suffix: string;
+}
+let controlsShift: ShiftState | undefined;
+function applyShift(state: ShiftState | undefined, el: HTMLElement, extra: number): ShiftState {
+	if (state !== undefined && state.el !== el) restoreShift(state);
+	if (state === undefined || state.el !== el) state = { el, shift: 0, suffix: "" };
+	const next = Math.max(0, Math.round(state.shift + extra));
+	if (next === state.shift) return state;
 	const current = el.style.transform;
-	if (suffix !== "" && current.endsWith(suffix)) el.style.transform = current.slice(0, -suffix.length).trim();
-	raisedSection = undefined;
+	let external = current;
+	if (state.suffix !== "" && current.endsWith(state.suffix)) external = current.slice(0, -state.suffix.length).trim();
+	state.suffix = next === 0 ? "" : `translateY(${-next}px)`;
+	state.shift = next;
+	el.style.transform = [external, state.suffix].filter((part) => part !== "").join(" ");
+	return state;
+}
+function restoreShift(state: ShiftState | undefined) {
+	if (state === undefined) return undefined;
+	const current = state.el.style.transform;
+	if (state.suffix !== "" && current.endsWith(state.suffix)) state.el.style.transform = current.slice(0, -state.suffix.length).trim();
+	return undefined;
 }
 
 function railColors(): RailColors {
@@ -302,7 +329,6 @@ function ensureRail(): HTMLCanvasElement {
 	canvas.style.pointerEvents = "auto";
 	canvas.style.cursor = "pointer";
 	canvas.style.touchAction = "none";
-	canvas.style.borderRadius = "6px";
 	document.body.appendChild(canvas);
 
 	canvas.addEventListener("pointerdown", onPointerDown);
@@ -320,7 +346,7 @@ function ensureRail(): HTMLCanvasElement {
 		canvas.removeEventListener("contextmenu", onContextMenu);
 		canvas.remove();
 		restoreStock();
-		restoreSectionShift();
+		controlsShift = restoreShift(controlsShift);
 	});
 	rail = canvas;
 	return canvas;
@@ -344,36 +370,54 @@ function layoutRail(): boolean {
 	hideStock(rect.els);
 
 	const totalHeight = RAIL_HEIGHT + LABEL_BAND;
-	let railTop = rect.top - 2 - totalHeight;
+	let canvasLeft = rect.left;
+	let canvasWidth = rect.width;
+	let canvasTop = rect.top - 2 - totalHeight;
+	waveLeft = 0;
+	waveWidth = rect.width;
+
 	const row = seekbarRow(footer, bar);
 	const section = row?.parentElement ?? null;
 	if (row !== undefined && section !== null && section !== footer) {
-		// The scrubber row holds TIDAL's grey track line and its (static) time labels; the rail
-		// replaces the whole row and draws its own live times, so hide it too
-		hideStock([row]);
+		hideNonTimes(row, bar);
 		const footerRect = footer.getBoundingClientRect();
 		const rowRect = row.getBoundingClientRect();
-		const sectionRect = section.getBoundingClientRect();
-		// Rail starts 4 px under the playback buttons, overlaying where the row was
-		const topNow = rowRect.top - 2;
-		// If the rail would spill past the footer bottom, lift the section just enough to fit
-		const excess = topNow + totalHeight - (footerRect.bottom - 4);
-		const room = sectionRect.top - footerRect.top - 2;
-		const current = raisedSection?.el === section ? raisedSection.shift : 0;
-		const additional = Math.min(Math.max(0, Math.ceil(excess)), Math.max(0, room));
-		const nextShift = current + additional;
-		applySectionShift(section, nextShift);
-		railTop = topNow - additional;
+		const rowCenter = rowRect.top + rowRect.height / 2;
+		// Canvas spans the whole row (times at its ends stay visible); waveform uses the bar span
+		canvasLeft = rowRect.left;
+		canvasWidth = rowRect.width;
+		waveLeft = Math.max(0, rect.left - rowRect.left);
+		waveWidth = rect.width;
+		// Waveform centred on the seekbar row, where TIDAL's time labels are centred
+		canvasTop = rowCenter - RAIL_HEIGHT / 2;
+		// Lift the playback controls row only as much as it needs to clear the rail top
+		const controlsEl = (Array.from(section.children) as HTMLElement[]).find(
+			(child) => child !== row && !child.contains(bar) && child.getBoundingClientRect().height >= 24,
+		);
+		if (controlsEl !== undefined) {
+			const cr = controlsEl.getBoundingClientRect();
+			const needed = cr.bottom + 2 - canvasTop;
+			const room = cr.top - footerRect.top - 2;
+			const extra = Math.min(Math.max(0, Math.ceil(needed)), Math.max(0, room));
+			controlsShift = applyShift(controlsShift, controlsEl, extra);
+		}
+		// Never spill past the footer bottom
+		const maxTop = footerRect.bottom - 2 - totalHeight;
+		if (canvasTop > maxTop) canvasTop = maxTop;
+		if (canvasTop < footerRect.top + 2) canvasTop = footerRect.top + 2;
+	} else {
+		// Fallback: above the bar
+		waveWidth = rect.width;
 	}
 
 	const canvas = ensureRail();
 	canvas.style.display = "block";
-	canvas.style.left = `${rect.left}px`;
-	canvas.style.width = `${rect.width}px`;
+	canvas.style.left = `${canvasLeft}px`;
+	canvas.style.width = `${canvasWidth}px`;
 	canvas.style.height = `${totalHeight}px`;
-	canvas.style.top = `${railTop}px`;
+	canvas.style.top = `${canvasTop}px`;
 	const dpr = Math.max(1, window.devicePixelRatio || 1);
-	const pw = Math.round(rect.width * dpr);
+	const pw = Math.round(canvasWidth * dpr);
 	const ph = Math.round(totalHeight * dpr);
 	if (canvas.width !== pw || canvas.height !== ph) {
 		canvas.width = pw;
@@ -387,9 +431,12 @@ function drawRail() {
 	const ctx = rail.getContext("2d");
 	if (ctx === null) return;
 	const dpr = Math.max(1, window.devicePixelRatio || 1);
-	const width = rail.clientWidth;
+	const width = waveWidth;
 	const height = RAIL_HEIGHT + LABEL_BAND;
 	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+	ctx.clearRect(0, 0, rail.clientWidth, rail.clientHeight);
+	ctx.save();
+	ctx.translate(waveLeft, 0);
 
 	const peaks = trackId === undefined ? undefined : cachedPeaks(trackId);
 	const columns = peaks === undefined ? undefined : shapeColumns(peaks, columnCount(width));
@@ -411,9 +458,8 @@ function drawRail() {
 		hoverMarker,
 		revealLabels: hoverFrac !== null,
 		labelBand: LABEL_BAND,
-		elapsed: formatTime(position),
-		remaining: duration > 0 ? `-${formatTime(Math.max(0, duration - position))}` : undefined,
 	});
+	ctx.restore();
 }
 
 function requestDraw() {
@@ -440,7 +486,7 @@ function frame() {
 function localFrac(event: PointerEvent): number {
 	if (rail === undefined) return 0;
 	const rect = rail.getBoundingClientRect();
-	return fractionAtX(event.clientX - rect.left, rect.width);
+	return fractionAtX(event.clientX - rect.left - waveLeft, waveWidth);
 }
 
 function onPointerDown(event: PointerEvent) {
@@ -483,7 +529,7 @@ function onContextMenu(event: MouseEvent) {
 	if (trackId === undefined || rail === undefined || duration <= 0) return;
 	const rect = rail.getBoundingClientRect();
 	const glyphs = glyphsFor();
-	const index = markIndexAtX(glyphs, event.clientX - rect.left, rect.width);
+	const index = markIndexAtX(glyphs, event.clientX - rect.left - waveLeft, waveWidth);
 	if (index === undefined) return;
 	const glyph = glyphs[index]!;
 	event.preventDefault();
