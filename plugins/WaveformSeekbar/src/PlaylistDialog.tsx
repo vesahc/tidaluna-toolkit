@@ -118,13 +118,14 @@ export const PlaylistDialog: React.FC<PlaylistDialogProps> = ({ ids, onClose }) 
 		}
 		setBusy(true);
 		setError(undefined);
-		setStatus(undefined);
+		setStatus(`Creating “${title}”…`);
 		try {
 			await createPlaylistWithTracks(title, ids);
 			setStatus(`Created “${title}” with ${count} track${count === 1 ? "" : "s"}.`);
 			setName("");
 			void listUserPlaylists().then(setPlaylists).catch(() => {});
 		} catch (err) {
+			setStatus(undefined);
 			setError(errorText(err));
 		} finally {
 			setBusy(false);
@@ -135,11 +136,12 @@ export const PlaylistDialog: React.FC<PlaylistDialogProps> = ({ ids, onClose }) 
 		if (busy) return;
 		setBusy(true);
 		setError(undefined);
-		setStatus(undefined);
+		setStatus(`Adding ${count} track${count === 1 ? "" : "s"} to “${playlist.title}”…`);
 		try {
 			await addTracksToPlaylist(playlist.uuid, ids);
 			setStatus(`Added ${count} track${count === 1 ? "" : "s"} to “${playlist.title}”.`);
 		} catch (err) {
+			setStatus(undefined);
 			setError(errorText(err));
 		} finally {
 			setBusy(false);
@@ -169,7 +171,7 @@ export const PlaylistDialog: React.FC<PlaylistDialogProps> = ({ ids, onClose }) 
 						Close
 					</button>
 				</div>
-				{status !== undefined && <div style={styles.success}>{status}</div>}
+				{status !== undefined && <div style={{ ...styles.success, color: busy ? "inherit" : "#8be28b", opacity: busy ? 0.75 : 1 }}>{status}</div>}
 				{error !== undefined && <div style={styles.error}>{error}</div>}
 				<div style={styles.label}>New playlist</div>
 				<div style={styles.row}>
