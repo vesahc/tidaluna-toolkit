@@ -590,6 +590,12 @@ function onContextMenu(event: MouseEvent) {
 let backspaceHeld = false;
 
 function registerShortcuts() {
+	Shortcut.register(unloads, {
+		id: "waveform-seekbar.marker.add",
+		keys: "M",
+		label: "Add a marker at the playhead",
+		action: () => (settings.hotkeys ? addMarkerAtPlayhead() : false),
+	});
 	for (let slot = 1; slot <= 10; slot++) {
 		const key = keyForSlot(slot)!;
 		Shortcut.register(unloads, {
@@ -611,12 +617,6 @@ function registerShortcuts() {
 			action: () => (settings.hotkeys ? setCue(slot) : false),
 		});
 	}
-	Shortcut.register(unloads, {
-		id: "waveform-seekbar.marker.add",
-		keys: "M",
-		label: "Add a marker at the playhead",
-		action: () => (settings.hotkeys ? addMarkerAtPlayhead() : false),
-	});
 	// Jump between every marker and cue on the track. Alt+Arrow is the default because
 	// PlayerKeyScroller (the shift+arrow skip plugin) owns Shift+ArrowLeft/Right.
 	Shortcut.register(unloads, {

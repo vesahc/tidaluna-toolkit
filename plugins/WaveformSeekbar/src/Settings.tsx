@@ -12,20 +12,20 @@ export const Settings = () => {
 
 	return (
 		<LunaSettings>
-			<LunaSwitchSetting title="Show waveform" desc="Draw the waveform rail in place of TIDAL's seekbar." value={enabled} onChange={(_, checked) => setEnabled((settings.enabled = checked))} />
+			<LunaSwitchSetting title="Show waveform" desc="Draw the waveform rail in place of TIDAL's seekbar." checked={enabled} onChange={(_, checked) => setEnabled((settings.enabled = checked))} />
 			<LunaSwitchSetting
 				title="Cue and marker hotkeys"
 				desc={
 					<>
 						Turn the keyboard cue and marker shortcuts on or off. With them on:
 						<br />
-						<b>1–9, 0</b> jump to cue slot 1–10; <b>Cmd/Ctrl+digit</b> set that slot at the playhead (clear it first with Shift+Backspace+digit to move it);
-						<b>Shift+Backspace+digit</b> clear that slot; <b>M</b> add a marker at the playhead; <b>Alt+← / Alt+→</b> jump to the previous or next marker or cue.
+						<b>M</b> adds a marker at the playhead; <b>1–9, 0</b> jump to cue slot 1–10; <b>Cmd/Ctrl+digit</b> set that slot at the playhead (clear it first with Shift+Backspace+digit to move it);
+						<b>Shift+Backspace+digit</b> clear that slot; <b>Alt+← / Alt+→</b> jump to the previous or next marker or cue.
 						<br />
-						Jump, set, M and Alt+arrows are rebindable under this plugin's shortcuts in Luna Settings; the delete chord is built in and cannot be rebound.
+						M, jump, set and Alt+arrows are rebindable under this plugin's shortcuts in Luna Settings; the delete chord is built in and cannot be rebound.
 					</>
 				}
-				value={hotkeys}
+				checked={hotkeys}
 				onChange={(_, checked) => setHotkeys((settings.hotkeys = checked))}
 			/>
 			<LunaSelectSetting title="Colours" value={colorMode} onChange={(e) => setColorMode((settings.colorMode = e.target.value as ColorMode))}>
@@ -33,7 +33,7 @@ export const Settings = () => {
 				<LunaSelectItem value="flat" children="TidaLuna accent (#31d8ff)" />
 				<LunaSelectItem value="mono" children="Monochrome" />
 			</LunaSelectSetting>
-			<LunaSwitchSetting title="Lift playback controls" desc="Move TIDAL's playback buttons up a few pixels so the rail clears them. Turn off to keep TIDAL's layout untouched." value={liftControls} onChange={(_, checked) => setLiftControls((settings.liftControls = checked))} />
+			<LunaSwitchSetting title="Lift playback controls" desc="Move TIDAL's playback buttons up a few pixels so the rail clears them. Turn off to keep TIDAL's layout untouched." checked={liftControls} onChange={(_, checked) => setLiftControls((settings.liftControls = checked))} />
 		</LunaSettings>
 	);
 };
