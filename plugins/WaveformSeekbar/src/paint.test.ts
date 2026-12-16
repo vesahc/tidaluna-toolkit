@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BAR_GAP, BAR_WIDTH, MIN_BAR_HEIGHT, barsFor, columnCount, fractionAtX, markIndexAtX, markerX } from "./paint.ts";
+import { BAR_GAP, BAR_WIDTH, MIN_BAR_HEIGHT, barsFor, columnCount, fractionAtX, markIndexAtX, markerX, powerColor } from "./paint.ts";
 
 test("columnCount fits bars and gaps in the width", () => {
 	assert.equal(columnCount(300, 2, 1), 100);
@@ -50,6 +50,20 @@ test("fractionAtX clamps to 0..1", () => {
 	assert.equal(fractionAtX(10, 0), 0);
 });
 
+test("powerColor shifts hue with loudness and keeps unplayed bars muted", () => {
+	const quiet = powerColor(0, true);
+	const loud = powerColor(1, true);
+	const quietHue = Number(/hsl\((\d+)/.exec(quiet)![1]);
+	const loudHue = Number(/hsl\((\d+)/.exec(loud)![1]);
+	assert.ok(loudHue > quietHue + 100, `quiet ${quiet} loud ${loud}`);
+	// unplayed bars are hsla with alpha < 1
+	assert.ok(powerColor(0.5, false).startsWith("hsla("));
+	assert.ok(/0\.\d+\)$/.test(powerColor(0.5, false)));
+	// out-of-range levels clamp rather than throw
+	assert.equal(powerColor(5, true), powerColor(1, true));
+	assert.equal(powerColor(Number.NaN, true), powerColor(0, true));
+});
+
 test("markerX sits on the pixel grid and clamps to the rail", () => {
 	assert.equal(markerX(0.5, 200), 100.5);
 	assert.equal(markerX(-1, 200), 0.5);
@@ -64,6 +78,6 @@ test("markIndexAtX finds the nearest marker within the hit distance", () => {
 	assert.equal(markIndexAtX(markers, 150, 200), undefined, "nothing near 0.75");
 	assert.equal(markIndexAtX([], 100, 200), undefined);
 	assert.equal(markIndexAtX(markers, 100, 0), undefined);
-	// Just outside the 5 px hit distance
-	assert.equal(markIndexAtX(markers, 56, 200), undefined);
+	// Just outside the default 6 px hit distance
+	assert.equal(markIndexAtX(markers, 57, 200), undefined);
 });
