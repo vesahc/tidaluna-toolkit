@@ -1,0 +1,33 @@
+{
+	"name": "tidaluna-waveform",
+	"description": "TidaLuna plugin: waveform seekbar with markers and cue points for the TIDAL desktop client",
+	"author": {
+		"name": "vesahc",
+		"url": "https://github.com/vesahc"
+	},
+	"homepage": "https://github.com/vesahc/tidaluna-waveform",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/vesahc/tidaluna-waveform.git"
+	},
+	"license": "MIT",
+	"type": "module",
+	"private": true,
+	"scripts": {
+		"watch": "concurrently pnpm:esWatch pnpm:serve",
+		"build": "rimraf ./dist && tsx esbuild.config.ts",
+		"esWatch": "rimraf ./dist && tsx ./esbuild.config.ts --watch",
+		"serve": "http-server ./dist -p 3000 -s --cors -c-1",
+		"test": "node --test \"plugins/WaveformSeekbar/src/*.test.ts\"",
+		"typecheck": "tsc --noEmit"
+	},
+	"devDependencies": {
+		"@types/node": "^26.6.6",
+		"concurrently": "^10.0.4",
+		"http-server": "^14.1.1",
+		"luna": "github:Inrixia/TidaLuna",
+		"rimraf": "^6.1.4",
+		"tsx": "^4.23.15",
+		"typescript": "^7.0.2"
+	}
+}

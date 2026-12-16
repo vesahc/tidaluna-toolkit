@@ -1,0 +1,13 @@
+{
+	"name": "@vesahc/waveform-seekbar",
+	"version": "0.1.0",
+	"description": "Waveform seekbar for TIDAL: the track's own loudness shape in the player bar, with labelled markers and 1-0 cue points you can set and jump to from the keyboard.",
+	"author": {
+		"name": "vesahc",
+		"url": "https://github.com/vesahc"
+	},
+	"homepage": "https://github.com/vesahc/tidaluna-waveform#readme",
+	"license": "MIT",
+	"main": "./src/index.ts",
+	"type": "module"
+}
