@@ -58,7 +58,7 @@ and **hot cues** per track.
 In TIDAL with TidaLuna installed: Luna Settings → Plugin Store → Install from URL, and paste
 
 ```
-https://github.com/vesahc/tidaluna-toolkit/releases/download/v0.2.0/store.json
+https://github.com/vesahc/tidaluna-toolkit/releases/download/v0.3.0/store.json
 ```
 
 or add that URL as a store. Updates arrive through the Plugin Store.
@@ -101,12 +101,12 @@ Luna Settings → Plugins → Waveform Seekbar:
 
 ## Storage
 
-Three entries in Luna's plugin storage (`@luna/pluginStorage` IndexedDB), keyed by TIDAL
-track ID:
+Four entries in Luna's plugin storage (`@luna/pluginStorage` IndexedDB); marks, meta and
+peaks are keyed by TIDAL track ID, views are a list:
 
 - `WaveformSeekbar.marks` — `{ tracks: { [trackId]: { slots: (number|null)[10], markers: { time, label? }[] } } }`
-- `WaveformSeekbar.meta` — `{ tracks: { [trackId]: { title?, artist?, duration?, key?, keyScale?, bpm?, genre?, publishedAt?, addedAt?, updatedAt?, tags? } } }`, cached for the Marked tracks list when a track's marks are saved (key/BPM from TIDAL's track payload, genre from its album); older entries resolve lazily from TIDAL
-- `WaveformSeekbar.views` — `{ views: { id, name, query, sort, direction }[] }` (saved dynamic views for the Marked tracks page)
+- `WaveformSeekbar.meta` — `{ tracks: { [trackId]: { title?, artist?, duration?, key?, keyScale?, bpm?, genre?, publishedAt?, addedAt?, updatedAt?, resolvedAt?, tags? } } }`, cached for the Marked tracks list when marks are saved; key/BPM from TIDAL's track payload, genre from TIDAL's OpenAPI v2 `genres` relationship (falling back to the album genre). Entries without `resolvedAt` are resolved lazily from TIDAL.
+- `WaveformSeekbar.views` — `{ views: { id, name, query, sort, direction, pinned? }[] }` (saved dynamic views for the Marked tracks page; `pinned` holds track ids pinned into a view)
 - `WaveformSeekbar.peaks.v2` — `{ tracks: { [trackId]: <base64 of 1200 quantised buckets> } }` (LRU-capped at 3000 tracks)
 
 Cues and markers live only on this machine/profile; they survive TIDAL updates and
