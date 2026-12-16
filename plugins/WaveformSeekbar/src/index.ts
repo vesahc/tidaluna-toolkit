@@ -150,11 +150,24 @@ function seekTo(time: number) {
 	requestDraw();
 }
 
+// After jumping to a mark, the player can report a position a moment behind it (seek latency),
+// which would make the next press find the same mark again. Remember the last jump target so
+// repeated presses in the same direction step on from it.
+let lastJump: { direction: 1 | -1; time: number; at: number } | undefined;
+
 /** Jump to the next (1) or previous (-1) cue slot or labelled marker; wraps around the track. */
 function jumpCheckpoint(direction: 1 | -1): boolean {
 	if (trackId === undefined || duration <= 0) return false;
-	const time = nextCheckpoint(marksFor(trackId), livePosition(), direction);
+	const marks = marksFor(trackId);
+	const position = livePosition();
+	let from = position;
+	if (lastJump !== undefined && lastJump.direction === direction && performance.now() - lastJump.at < 4000 && Math.abs(position - lastJump.time) < 4) {
+		// Stepping from the last target skips what we are already on
+		from = direction === 1 ? Math.max(position, lastJump.time) : Math.min(position, lastJump.time);
+	}
+	const time = nextCheckpoint(marks, from, direction);
 	if (time === undefined) return false;
+	lastJump = { direction, time, at: performance.now() };
 	seekTo(time);
 	return true;
 }
