@@ -102,9 +102,14 @@ anything; `pnpm typecheck` needs the devDependencies.
   are still TIDAL internal ids: `#footerPlayer` and `#progressBar` (plus its wider parent
   when the element is just the fill, in `trackRect()`). If a TIDAL update moves them,
   only that function needs touching.
-- **No ffmpeg dependency**: the native side only fetches decrypted stream bytes
-  (`fetchMediaItemStream` on a `LOW` `PlaybackInfo`); decoding to 8 kHz mono happens in
-  the renderer with `OfflineAudioContext`.
+- **No ffmpeg dependency**: the native side reads the `LOW` copy straight from TIDAL's CDN
+  (the manifest's BTS url, decrypting `OLD_AES` with Node's crypto, or a DASH track's
+  segments fetched a few at a time), and decoding to 8 kHz mono happens in the renderer with
+  `OfflineAudioContext`. It does not go through `fetchMediaItemStream`/Luna's shared audio
+  cache: that cache serves the playing track at top priority and cuts off lower-priority
+  fetches at every chunk, which made a track's background read take ~30 s and starved
+  playback. `fetchMediaItemStream` stays as a fallback for manifests the direct reader does
+  not handle.
 - **Network permissions**: newer Luna builds prompt for plugin network hosts; the
   stream fetch goes through `@luna/lib.native`, so the prompt may appear on first play.
 - Store-facing: publish under the `vesahc` account as releases with `store.json`; this

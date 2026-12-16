@@ -196,9 +196,16 @@ function glyphsFor(): MarkerGlyph[] {
 
 const pendingPeaks = new Set<string>();
 
-function cachedPeaks(id: string): number[] | undefined {
+// Unpacking and shaping the stored peaks is per-track work, not per-frame: memoise the last
+// (packed peaks, column count) pair so the 60 fps redraw only re-shapes when either changes.
+let columnsMemo: { packed: string; cols: number; columns: number[] } | undefined;
+function columnsFor(id: string, cols: number): number[] | undefined {
 	const packed = peaksStore.tracks[id];
-	return packed === undefined ? undefined : unpackPeaks(packed);
+	if (packed === undefined) return undefined;
+	if (columnsMemo?.packed !== packed || columnsMemo.cols !== cols) {
+		columnsMemo = { packed, cols, columns: shapeColumns(unpackPeaks(packed), cols) };
+	}
+	return columnsMemo.columns;
 }
 
 function storePeaks(id: string, peaks: number[]) {
@@ -213,19 +220,26 @@ function storePeaks(id: string, peaks: number[]) {
 /** Read a track's loudness shape: LOW-quality stream bytes from native, decoded with WebAudio. */
 async function ensurePeaks(item: MediaItem) {
 	const id = String(item.id);
-	if (cachedPeaks(id) !== undefined || pendingPeaks.has(id)) return;
+	if (peaksStore.tracks[id] !== undefined || pendingPeaks.has(id)) return;
 	// Videos and some unavailable tracks have no audio stream shape to draw
 	if ((item.duration ?? 0) <= 0 || item.contentType !== "track") return;
 	pendingPeaks.add(id);
 	try {
+		const started = performance.now();
 		const info = await getPlaybackInfo(item.id, "LOW");
 		if (info === undefined) return;
+		const infoAt = performance.now();
 		const bytes = await fetchTrackBytes(info);
+		const fetchAt = performance.now();
 		const audio = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 		const peaks = await peaksFromAudio(audio, PEAKS_N);
+		const decodeAt = performance.now();
 		// The user may have skipped on while this was decoding: still cache, but only this
 		// track's own shape, never paint another track's
 		storePeaks(id, peaks);
+		trace.msg.log(
+			`peaks ${id}: info ${Math.round(infoAt - started)}ms, audio ${Math.round(fetchAt - infoAt)}ms (${Math.round(bytes.byteLength / 1024)} KB), decode ${Math.round(decodeAt - fetchAt)}ms`,
+		);
 	} catch (err) {
 		errSignal(err);
 	} finally {
@@ -498,8 +512,7 @@ function drawRail() {
 	ctx.save();
 	ctx.translate(waveLeft, 0);
 
-	const peaks = trackId === undefined ? undefined : cachedPeaks(trackId);
-	const columns = peaks === undefined ? undefined : shapeColumns(peaks, columnCount(width));
+	const columns = trackId === undefined ? undefined : columnsFor(trackId, columnCount(width));
 
 	const position = scrubFrac !== null && duration > 0 ? scrubFrac * duration : livePosition();
 	const playedFrac = duration > 0 ? Math.min(1, Math.max(0, position / duration)) : 0;
