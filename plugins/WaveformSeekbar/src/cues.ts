@@ -96,6 +96,71 @@ export function removeMarkerAt(marks: TrackMarks, index: number): TrackMarks {
 	return { slots: [...marks.slots], markers };
 }
 
+/** Longest marker label kept; anything longer is cut. */
+export const MAX_LABEL_LENGTH = 32;
+
+/**
+ * Copy of `marks` with the marker at `index` moved to `time`, kept sorted. The caller
+ * should not reuse `index` for that marker after calling this: moving it past another
+ * marker changes its position in the list.
+ */
+export function moveMarker(marks: TrackMarks, index: number, time: number): TrackMarks {
+	if (index < 0 || index >= marks.markers.length || !Number.isFinite(time)) return marks;
+	const rounded = roundMs(time);
+	const old = marks.markers[index]!;
+	if (old.time === rounded) return marks;
+	const moved: Marker = { ...old, time: rounded };
+	const markers = marks.markers.map((m, i) => (i === index ? moved : m)).sort((a, b) => a.time - b.time);
+	return { slots: [...marks.slots], markers };
+}
+
+/** Copy of `marks` with the marker at `index` labelled `label`; an empty label removes it. */
+export function setMarkerLabel(marks: TrackMarks, index: number, label: string | undefined): TrackMarks {
+	if (index < 0 || index >= marks.markers.length) return marks;
+	const clean = (label ?? "").trim().slice(0, MAX_LABEL_LENGTH);
+	const old = marks.markers[index]!;
+	if ((old.label ?? "") === clean) return marks;
+	const markers = marks.markers.map((m, i) => {
+		if (i !== index) return m;
+		const next: Marker = { time: m.time };
+		if (clean !== "") next.label = clean;
+		return next;
+	});
+	return { slots: [...marks.slots], markers };
+}
+
+/** A cue slot or marker picked out by position/time: what an edit or nudge acts on. */
+export interface MarkTarget {
+	time: number;
+	slot?: number;
+	markerIndex?: number;
+}
+
+/**
+ * The cue slot or marker closest to `time` in seconds, within `maxDistance` seconds when given.
+ * A hot cue wins a tie, matching how {@link checkpoints} merges marks at the same spot.
+ */
+export function nearestMark(marks: TrackMarks, time: number, maxDistance = Infinity): MarkTarget | undefined {
+	let best: MarkTarget | undefined;
+	let bestDistance = maxDistance;
+	marks.slots.forEach((slotTime, i) => {
+		if (slotTime === null) return;
+		const d = Math.abs(slotTime - time);
+		if (d < bestDistance) {
+			best = { time: slotTime, slot: i + 1 };
+			bestDistance = d;
+		}
+	});
+	marks.markers.forEach((marker, index) => {
+		const d = Math.abs(marker.time - time);
+		if (d < bestDistance) {
+			best = { time: marker.time, markerIndex: index };
+			bestDistance = d;
+		}
+	});
+	return best;
+}
+
 /** Index of the marker closest to `time` in seconds, undefined when there are none. */
 export function nearestMarkerIndex(marks: TrackMarks, time: number): number | undefined {
 	if (marks.markers.length === 0) return undefined;

@@ -12,10 +12,13 @@ import {
 	getSlot,
 	hasMarks,
 	keyForSlot,
+	moveMarker,
+	nearestMark,
 	nearestMarkerIndex,
 	nextCheckpoint,
 	normalizeMarks,
 	removeMarkerAt,
+	setMarkerLabel,
 	setSlot,
 	slotForKey,
 } from "./cues.ts";
@@ -161,4 +164,45 @@ test("nextCheckpoint only sees cue slots too", () => {
 	assert.equal(nextCheckpoint(m, 0, 1), 30);
 	assert.equal(nextCheckpoint(m, 30, 1), 80);
 	assert.equal(nextCheckpoint(m, 30, -1), 80, "wrap back from the first");
+});
+
+test("moveMarker moves and re-sorts while keeping the label", () => {
+	let m = addMarker(emptyMarks(), 10, "intro");
+	m = addMarker(m, 20, "drop");
+	m = setSlot(m, 1, 30);
+	const moved = moveMarker(m, 0, 25);
+	assert.deepEqual(moved.markers, [
+		{ time: 20, label: "drop" },
+		{ time: 25, label: "intro" },
+	]);
+	assert.equal(getSlot(moved, 1), 30, "hot cues are left alone");
+	assert.equal(m.markers[0]!.time, 10, "original must not change");
+	assert.equal(moveMarker(m, 0, 10), m, "no movement is a no-op");
+	assert.equal(moveMarker(m, 5, 40), m, "bad index is a no-op");
+	assert.equal(moveMarker(m, 0, Number.NaN), m);
+});
+
+test("setMarkerLabel trims, cuts, removes on empty and ignores unchanged values", () => {
+	let m = addMarker(emptyMarks(), 10);
+	const labelled = setMarkerLabel(m, 0, "  chorus  ");
+	assert.deepEqual(labelled.markers, [{ time: 10, label: "chorus" }]);
+	assert.equal(setMarkerLabel(labelled, 0, "chorus"), labelled, "same label is a no-op");
+	const long = setMarkerLabel(m, 0, "x".repeat(100));
+	assert.equal(long.markers[0]!.label!.length, 32);
+	const cleared = setMarkerLabel(labelled, 0, "   ");
+	assert.deepEqual(cleared.markers, [{ time: 10 }]);
+	assert.equal(setMarkerLabel(m, 3, "nope"), m);
+});
+
+test("nearestMark picks the closest mark, hot cue winning ties, and honours maxDistance", () => {
+	let m = addMarker(emptyMarks(), 10);
+	m = addMarker(m, 50);
+	m = setSlot(m, 2, 50); // on top of the marker at 50
+	assert.deepEqual(nearestMark(m, 49), { time: 50, slot: 2 });
+	assert.deepEqual(nearestMark(m, 10.4), { time: 10, markerIndex: 0 });
+	assert.deepEqual(nearestMark(m, 29), { time: 10, markerIndex: 0 }, "10 is closer than 50");
+	assert.deepEqual(nearestMark(m, 30), { time: 50, slot: 2 }, "at a tie the hot cue wins");
+	assert.equal(nearestMark(m, 100, 2), undefined, "nothing within 2 s");
+	assert.deepEqual(nearestMark(m, 100, 55), { time: 50, slot: 2 });
+	assert.equal(nearestMark(emptyMarks(), 0), undefined);
 });

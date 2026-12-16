@@ -22,6 +22,10 @@ and **hot cues** per track.
   in the label strip below the waveform; markers dropped with `M` show a running badge
   `M1`, `M2`, … in time order; a marker's own label shows on hover. The nearest notch
   brightens under the pointer. Right-click a notch (or cue) to remove it.
+- **Edit marks** — drag a notch to move its marker or hot cue (the label strip shows the
+  time while dragging; nothing is saved until you drop it). Double-click a marker to
+  rename its label (Enter saves, Escape cancels, empty clears it). `Cmd`/`Ctrl` + `Z`
+  undoes a move, rename or nudge like any other edit.
 - **Click/drag to seek** — drag across the rail (or the gaps between controls) to scrubs
   the fill and fires a single `PlayState.seek` on release.
 
@@ -50,6 +54,8 @@ or add that URL as a store. Updates arrive through the Plugin Store.
 | `Cmd`+`Z` / `Ctrl`+`Z` | Undo the last marker or hot cue edit |
 | `M` | Add a marker at the playhead |
 | `Alt`+`←` / `Alt`+`→` | Jump to the previous / next marker or cue (wraps around) |
+| `Alt`+`Shift`+`←` / `→` | Nudge the nearest mark (within 2 s of the playhead) 10 ms earlier / later |
+| `Cmd`/`Ctrl`+`Alt`+`Shift`+`←` / `→` | Nudge the nearest mark 100 ms earlier / later |
 
 Jump, set and prev/next are registered through `@luna/lib`'s `Shortcut`, so they can be
 rebound in Luna Settings. Clearing a single hot cue slot (`Cmd`/`Ctrl`+`Shift`+digit) is matched on `event.code` by the

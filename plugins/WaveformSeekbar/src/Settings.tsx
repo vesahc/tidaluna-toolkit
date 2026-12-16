@@ -25,6 +25,12 @@ export const Settings = () => {
 								<b>Alt/Option + ← / →</b> — previous / next marker or hot cue
 							</li>
 							<li>
+								<b>Alt/Option + Shift + ← / →</b> — nudge nearest mark 10 ms
+							</li>
+							<li>
+								<b>Cmd/Ctrl + Alt/Option + Shift + ← / →</b> — nudge nearest mark 100 ms
+							</li>
+							<li>
 								<b>1–9, 0</b> — jump to hot cue 1–10
 							</li>
 							<li>
@@ -44,6 +50,8 @@ export const Settings = () => {
 							</li>
 						</ul>
 						All except clearing one hot cue are rebindable in Luna Settings.
+						<br />
+						Drag a notch to move a marker or hot cue. Double-click a marker to rename it.
 					</>
 				}
 				checked={hotkeys}
