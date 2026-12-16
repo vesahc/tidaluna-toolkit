@@ -25,6 +25,16 @@ and **hot cues** per track.
 - **Click/drag to seek** — drag across the rail (or the gaps between controls) to scrubs
   the fill and fires a single `PlayState.seek` on release.
 
+## Install
+
+In TIDAL with TidaLuna installed: Luna Settings → Plugin Store → Install from URL, and paste
+
+```
+https://github.com/vesahc/tidaluna-toolkit/releases/download/v0.1.0/store.json
+```
+
+or add that URL as a store. Updates arrive through the Plugin Store.
+
 ## Keys
 
 | Keys | Action |
