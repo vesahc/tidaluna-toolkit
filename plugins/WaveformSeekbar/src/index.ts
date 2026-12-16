@@ -1,5 +1,7 @@
 import { ReactiveStore, Tracer, type LunaUnload } from "@luna/core";
-import { getPlaybackInfo, ipcRenderer, MediaItem, PlayState, Shortcut } from "@luna/lib";
+import { ContextMenu, getPlaybackInfo, ipcRenderer, MediaItem, PlayState, Shortcut } from "@luna/lib";
+import { settingsPage, SettingsTabs } from "@luna/ui";
+import React from "react";
 
 import {
 	addMarker,
@@ -7,6 +9,7 @@ import {
 	emptyMarks,
 	formatTime,
 	getSlot,
+	hasMarks,
 	moveMarker,
 	nearestMark,
 	nearestMarkerIndex,
@@ -19,9 +22,12 @@ import {
 	keyForSlot,
 	type MarkTarget,
 	type TrackMarks,
+	type TrackMeta,
 } from "./cues";
 import { peaksFromAudio } from "./decode";
 import { resolveDigitChord } from "./keys";
+import { marksStore, metaStore, notifyMarksChanged } from "./marksStore";
+import { MarkedTracks } from "./MarkedTracks";
 import { LABEL_BAND, RAIL_HEIGHT, columnCount, fractionAtX, markIndexAtX, paintRail, type MarkerGlyph, type RailColors } from "./paint";
 import { PEAK_BUCKETS, packPeaks, shapeColumns, unpackPeaks } from "./peaks";
 import { settings } from "./settingsStore";
@@ -38,15 +44,10 @@ const PEAK_CACHE_LIMIT = 3000;
 /** When the rail can't find the footer/progress bar it retries this often (ms). */
 const LOOKUP_INTERVAL_MS = 500;
 
-interface MarksStore {
-	tracks: Record<string, TrackMarks>;
-}
 interface PeaksStore {
 	tracks: Record<string, string>;
 }
 
-// Separate stores so writing a 600-byte peak array doesn't rewrite every track's marks.
-const marksStore = await ReactiveStore.getPluginStorage<MarksStore>("WaveformSeekbar.marks", { tracks: {} });
 // v2: 1200 buckets instead of 600, so old 600-bucket entries are ignored and recomputed
 const peaksStore = await ReactiveStore.getPluginStorage<PeaksStore>("WaveformSeekbar.peaks.v2", { tracks: {} });
 
@@ -55,6 +56,8 @@ const peaksStore = await ReactiveStore.getPluginStorage<PeaksStore>("WaveformSee
 let trackId: string | undefined;
 let currentItem: MediaItem | undefined;
 let duration = 0;
+/** Track to seek in once the player transitions to it (clicked from the Marked tracks page). */
+let pendingJump: { id: string; time: number } | undefined;
 
 function setTrack(item: MediaItem | undefined) {
 	closeLabelEditor(false);
@@ -71,6 +74,19 @@ function setTrack(item: MediaItem | undefined) {
 	lastJump = undefined;
 	cancelPrefetch();
 	if (item === undefined) return void requestDraw();
+	const id = trackId!;
+	// Seed metadata for tracks that got their marks before metadata caching existed
+	if (metaStore.tracks[id] === undefined && marksStore.tracks[id] !== undefined && hasMarks(normalizeMarks(marksStore.tracks[id]))) cacheMeta(id);
+	if (pendingJump !== undefined && pendingJump.id === id) {
+		const jump = pendingJump;
+		pendingJump = undefined;
+		// The player can still be settling right after the transition; retry once
+		const apply = () => {
+			if (trackId === id) seekTo(Math.min(jump.time, duration));
+		};
+		setTimeout(apply, 200);
+		setTimeout(apply, 600);
+	}
 	void ensurePeaks(item);
 	schedulePrefetch();
 	requestDraw();
@@ -112,12 +128,41 @@ function marksFor(id: string): TrackMarks {
 // Undo history for marker and hot cue edits (per edit, newest last)
 const undoStack: { trackId: string; marks: TrackMarks }[] = [];
 const UNDO_LIMIT = 50;
+
+/** Title/artist/duration of the current track, for the Marked tracks list; empty fields are omitted. */
+function currentMeta(): TrackMeta {
+	const item = currentItem;
+	if (item === undefined) return {};
+	const tidal = item.tidalItem;
+	const title = typeof tidal?.title === "string" ? tidal.title.trim() : "";
+	const artist =
+		tidal?.artists
+			?.map((a) => a?.name)
+			.filter((name): name is string => typeof name === "string" && name.trim() !== "")
+			.join(", ") ?? "";
+	const meta: TrackMeta = {};
+	if (title !== "") meta.title = title;
+	if (artist !== "") meta.artist = artist;
+	if (typeof item.duration === "number" && item.duration > 0) meta.duration = item.duration;
+	return meta;
+}
+
+/** Refresh the cached metadata for `id` (only when it is the track currently loaded). */
+function cacheMeta(id: string) {
+	if (currentItem === undefined || id !== trackId) return;
+	const meta = currentMeta();
+	if (Object.keys(meta).length === 0) return;
+	metaStore.tracks[id] = { ...metaStore.tracks[id], ...meta };
+}
+
 function saveMarks(id: string, next: TrackMarks, pushUndo = true) {
 	if (pushUndo) {
 		undoStack.push({ trackId: id, marks: marksFor(id) });
 		if (undoStack.length > UNDO_LIMIT) undoStack.shift();
 	}
 	marksStore.tracks[id] = next;
+	cacheMeta(id);
+	notifyMarksChanged();
 	requestDraw();
 }
 
@@ -125,6 +170,7 @@ function undoMarks(): boolean {
 	const entry = undoStack.pop();
 	if (entry === undefined) return false;
 	marksStore.tracks[entry.trackId] = entry.marks;
+	notifyMarksChanged();
 	requestDraw();
 	return true;
 }
@@ -164,6 +210,28 @@ function seekTo(time: number) {
 	lastPosition = time;
 	lastSignalAt = performance.now();
 	requestDraw();
+}
+
+/** Play a track from the Marked tracks page, optionally jumping to `time` once it is the current track. */
+function playMarkedTrack(id: string, time?: number) {
+	if (String(currentItem?.id) === id) {
+		if (time !== undefined) seekTo(Math.min(time, duration));
+		if (!PlayState.playing) PlayState.play();
+		return;
+	}
+	pendingJump = time === undefined ? undefined : { id, time };
+	void MediaItem.fromId(id)
+		.then((item) => {
+			if (item === undefined) {
+				if (pendingJump?.id === id) pendingJump = undefined;
+				return;
+			}
+			item.play();
+		})
+		.catch((err) => {
+			if (pendingJump?.id === id) pendingJump = undefined;
+			trace.err.withContext("playMarkedTrack")(err);
+		});
 }
 
 // After jumping to a mark, the player can report a position a moment behind it (seek latency),
@@ -1057,6 +1125,42 @@ function onKeyDown(event: KeyboardEvent) {
 // #region Wiring
 
 registerShortcuts();
+
+// #region Marked tracks page
+
+const MARKED_TRACKS_TAB = "Marked tracks";
+
+/** Add the "Marked tracks" tab to Luna Settings (also shown by Lunatic UI's settings takeover). */
+function registerMarkedTracksTab() {
+	if (typeof SettingsTabs?.register !== "function") return;
+	SettingsTabs.register(unloads, {
+		id: MARKED_TRACKS_TAB,
+		label: MARKED_TRACKS_TAB,
+		order: 150,
+		content: () => React.createElement(MarkedTracks, { onPlay: playMarkedTrack }),
+	});
+}
+
+/** Profile menu entry that opens Luna Settings straight on the Marked tracks tab. */
+function registerMarkedTracksMenu() {
+	if (typeof ContextMenu?.addButton !== "function" || typeof settingsPage?.open !== "function" || typeof SettingsTabs?.open !== "function") return;
+	const button = ContextMenu.addButton(unloads);
+	button.text = MARKED_TRACKS_TAB;
+	button.onClick(() => {
+		SettingsTabs.open(MARKED_TRACKS_TAB);
+		settingsPage.open();
+	});
+	ContextMenu.onOpen(unloads, async ({ event, contextMenu }) => {
+		if (event.type !== "USER_PROFILE") return;
+		const elem = await button.show(contextMenu);
+		if (elem !== undefined) elem.style.color = "#31d8ff";
+	});
+}
+
+registerMarkedTracksTab();
+registerMarkedTracksMenu();
+
+// #endregion
 
 window.addEventListener("keydown", onKeyDown, true);
 window.addEventListener("resize", requestDraw);

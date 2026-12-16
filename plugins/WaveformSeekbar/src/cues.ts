@@ -252,3 +252,84 @@ export function formatTime(seconds: number): string {
 	const ss = String(s).padStart(2, "0");
 	return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 }
+
+// #region Marked-tracks rows (the "Marked tracks" page)
+
+/** Cached display fields for a track, written when its marks are saved (or resolved lazily). */
+export interface TrackMeta {
+	title?: string;
+	artist?: string;
+	duration?: number;
+}
+
+export interface TrackChip {
+	/** "slot" for a hot cue, "marker" for an M marker. */
+	kind: "slot" | "marker";
+	/** Badge shown on the chip: "1".."10" for hot cues, "M1".."Mn" for markers in time order. */
+	badge: string;
+	time: number;
+	timeText: string;
+	label?: string;
+}
+
+export interface MarkedTrackRow {
+	id: string;
+	title: string;
+	artist: string;
+	duration: number;
+	chips: TrackChip[];
+}
+
+const cleanMetaText = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+
+/** Short label for something that has no title yet, e.g. "Track 12345". */
+export const fallbackTitle = (id: string) => `Track ${id}`;
+
+/** One row per track that has at least one hot cue or marker, sorted by title. */
+export function buildMarkedRows(tracks: Record<string, TrackMarks>, meta: Record<string, TrackMeta> = {}): MarkedTrackRow[] {
+	const rows: MarkedTrackRow[] = [];
+	for (const [id, raw] of Object.entries(tracks)) {
+		const marks = normalizeMarks(raw);
+		if (!hasMarks(marks)) continue;
+		const chips: TrackChip[] = [];
+		marks.slots.forEach((time, i) => {
+			if (time === null) return;
+			chips.push({ kind: "slot", badge: String(i + 1), time, timeText: formatTime(time) });
+		});
+		marks.markers.forEach((marker, i) => {
+			const chip: TrackChip = { kind: "marker", badge: `M${i + 1}`, time: marker.time, timeText: formatTime(marker.time) };
+			if (marker.label !== undefined && marker.label !== "") chip.label = marker.label;
+			chips.push(chip);
+		});
+		chips.sort((a, b) => a.time - b.time || (a.kind === b.kind ? 0 : a.kind === "slot" ? -1 : 1));
+		const info = meta[id];
+		const title = cleanMetaText(info?.title) || fallbackTitle(id);
+		const artist = cleanMetaText(info?.artist);
+		const duration = typeof info?.duration === "number" && Number.isFinite(info.duration) && info.duration > 0 ? info.duration : 0;
+		rows.push({ id, title, artist, duration, chips });
+	}
+	rows.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) || a.id.localeCompare(b.id));
+	return rows;
+}
+
+/** Rows matching every whitespace-separated token of `query` in the title, artist or track id. */
+export function filterMarkedRows(rows: MarkedTrackRow[], query: string): MarkedTrackRow[] {
+	const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+	if (tokens.length === 0) return rows;
+	return rows.filter((row) => {
+		const haystack = `${row.title} ${row.artist} ${row.id}`.toLowerCase();
+		return tokens.every((token) => haystack.includes(token));
+	});
+}
+
+/** "3 cues · 5 markers" style summary for a row. */
+export function rowSummary(row: MarkedTrackRow): string {
+	const slots = row.chips.filter((chip) => chip.kind === "slot").length;
+	const markers = row.chips.length - slots;
+	const parts: string[] = [];
+	if (slots > 0) parts.push(`${slots} cue${slots === 1 ? "" : "s"}`);
+	if (markers > 0) parts.push(`${markers} marker${markers === 1 ? "" : "s"}`);
+	return parts.join(" · ");
+}
+
+// #endregion

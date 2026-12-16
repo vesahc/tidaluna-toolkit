@@ -26,6 +26,11 @@ and **hot cues** per track.
   time while dragging; nothing is saved until you drop it). Double-click a marker to
   rename its label (Enter saves, Escape cancels, empty clears it). `Cmd`/`Ctrl` + `Z`
   undoes a move, rename or nudge like any other edit.
+- **Marked tracks page** — Luna Settings has a **Marked tracks** tab (also reachable from the
+  profile menu, which opens straight to it) listing every track with markers or hot cues on
+  this machine: title, artist, duration and the cue/marker times as chips (`1 · 0:42`,
+  `M1 intro · 1:05`). Click a track to play it, or a chip to play and jump to that mark.
+  The list is filterable by title or artist and updates as marks change.
 - **Click/drag to seek** — drag across the rail (or the gaps between controls) to scrubs
   the fill and fires a single `PlayState.seek` on release.
 
@@ -77,10 +82,11 @@ Luna Settings → Plugins → Waveform Seekbar:
 
 ## Storage
 
-Two entries in Luna's plugin storage (`@luna/pluginStorage` IndexedDB), keyed by TIDAL
+Three entries in Luna's plugin storage (`@luna/pluginStorage` IndexedDB), keyed by TIDAL
 track ID:
 
 - `WaveformSeekbar.marks` — `{ tracks: { [trackId]: { slots: (number|null)[10], markers: { time, label? }[] } } }`
+- `WaveformSeekbar.meta` — `{ tracks: { [trackId]: { title?, artist?, duration? } } }`, cached for the Marked tracks list when a track's marks are saved; older entries resolve lazily from TIDAL
 - `WaveformSeekbar.peaks.v2` — `{ tracks: { [trackId]: <base64 of 1200 quantised buckets> } }` (LRU-capped at 3000 tracks)
 
 Cues and markers live only on this machine/profile; they survive TIDAL updates and
