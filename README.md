@@ -16,7 +16,7 @@ and **hot cues** per track.
   shows, the playback controls row is lifted just enough to clear the rail, and everything
   is restored when the plugin unloads.
 - **Hot cues** — ten per track, one per number key. Setting a cue never overwrites an
-  occupied slot: clear it first (`Shift`+`Backspace`+digit) to move it.
+  occupied slot: clear it first (`Cmd`/`Ctrl`+`Shift`+digit) to move it.
 - **Markers and cues on the rail** — each hot cue and marker draws a faint 1 px hairline
   through the waveform and a small notch on the top edge. Hot cues show their slot number
   in the label strip below the waveform; markers dropped with `M` show a running badge
@@ -31,19 +31,19 @@ and **hot cues** per track.
 |---|---|
 | `1`–`9`, `0` (slot 10) | Jump to that slot's hot cue (no-op when empty) |
 | `Cmd`+digit (macOS) / `Ctrl`+digit (Win/Linux) | Set the slot at the playhead |
-| `Shift`+`Backspace`+digit | Clear that hot cue |
-| `Shift`+`Backspace`+`D` | Delete the marker nearest the playhead |
-| `Shift`+`Backspace`+`M` | Clear all markers on the track (hot cues stay) |
-| `Shift`+`Backspace`+`C` | Clear all hot cues on the track (markers stay) |
-| `Shift`+`Backspace`+`A` | Clear all hot cues and markers on the track |
+| `Cmd`/`Ctrl`+`Shift`+digit | Clear that hot cue |
+| `Cmd`/`Ctrl`+`Shift`+`D` | Delete the marker nearest the playhead |
+| `Cmd`/`Ctrl`+`Shift`+`M` | Clear all markers on the track (hot cues stay) |
+| `Cmd`/`Ctrl`+`Shift`+`C` | Clear all hot cues on the track (markers stay) |
+| `Cmd`/`Ctrl`+`Shift`+`A` | Clear all hot cues and markers on the track |
 | `Cmd`+`Z` / `Ctrl`+`Z` | Undo the last marker or hot cue edit |
 | `M` | Add a marker at the playhead |
 | `Alt`+`←` / `Alt`+`→` | Jump to the previous / next marker or cue (wraps around) |
 
 Jump, set and prev/next are registered through `@luna/lib`'s `Shortcut`, so they can be
-rebound in Luna Settings. The delete chord cannot be expressed there (its normaliser
-allows modifiers plus one key only), so it is handled by the plugin's own listener and
-will not appear in the rebinding list. The prev/next defaults avoid `Shift`+arrows
+rebound in Luna Settings. Clearing a single hot cue slot (`Cmd`/`Ctrl`+`Shift`+digit) is matched on `event.code` by the
+plugin's own listener because Shift+digit changes `event.key` on many layouts, so it does
+not appear in the rebinding list. The prev/next defaults avoid `Shift`+arrows
 because `@foukapik/PlayerKeyScroller` (the skip-10-seconds plugin) owns those; if you use
 it, set its `changeBy` to the skip size you want. `[`/`]` were dropped as defaults because
 on Latin American layouts the brackets are AltGr combinations and land in TIDAL's search
@@ -54,7 +54,7 @@ field instead.
 Luna Settings → Plugins → Waveform Seekbar:
 
 - **Show waveform** — off restores TIDAL's own seekbar and layout.
-- **Cue and marker hotkeys** — on/off for `1`–`0`, `Cmd`/`Ctrl`+digit, `Shift`+`Backspace`+digit, `M`, `Alt`+arrows.
+- **Cue and marker hotkeys** — on/off for every shortcut below.
 - **Colours** — power ramp (light cyan → dark teal), TidaLuna accent `#31d8ff`, or monochrome.
 - **Lift playback controls** — move TIDAL's playback buttons up to clear the rail (off keeps TIDAL's layout untouched).
 

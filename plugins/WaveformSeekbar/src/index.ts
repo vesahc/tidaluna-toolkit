@@ -121,7 +121,7 @@ function cueAtSlot(slot: number): number | undefined {
 function setCue(slot: number) {
 	if (trackId === undefined || duration <= 0) return false;
 	const marks = marksFor(trackId);
-	// Never overwrite an occupied slot silently: clear it first (Shift+Backspace+digit) to move it
+	// Never overwrite an occupied slot silently: clear it first (Cmd/Ctrl+Shift+digit) to move it
 	if (getSlot(marks, slot) !== undefined) return true;
 	saveMarks(trackId, setSlot(marks, slot, livePosition()));
 	return true;
@@ -600,12 +600,46 @@ function onContextMenu(event: MouseEvent) {
 
 // #region Hotkeys
 
-// Shortcut.register handles the rebindable jump (digit) and set (Cmd/Ctrl+digit) bindings.
-// Its normalize() only understands modifiers + ONE key, so Shift+Backspace+<digit> can't be
-// expressed there — that chord is resolved by resolveDigitChord below instead.
-let backspaceHeld = false;
+// Hot keys. Jump/set/undo/markers and the clear family are all Shortcut registrations, so
+// every one of them can be rebound in Luna Settings. The one exception is clearing a single
+// hot cue slot: Shift + digit produces a symbol in `event.key` on most layouts, so that
+// chord is matched on `event.code` by a listener of its own.
+function deleteNearestMarker(): boolean {
+	if (trackId === undefined) return false;
+	const marks = marksFor(trackId);
+	const index = nearestMarkerIndex(marks, livePosition());
+	if (index === undefined) return false;
+	saveMarks(trackId, removeMarkerAt(marks, index));
+	return true;
+}
+
+function clearMarkers(): boolean {
+	if (trackId === undefined) return false;
+	const marks = marksFor(trackId);
+	if (marks.markers.length === 0) return false;
+	saveMarks(trackId, { slots: [...marks.slots], markers: [] });
+	return true;
+}
+
+function clearHotCues(): boolean {
+	if (trackId === undefined) return false;
+	const marks = marksFor(trackId);
+	if (!marks.slots.some((slot) => slot !== null)) return false;
+	saveMarks(trackId, { slots: emptyMarks().slots, markers: [...marks.markers] });
+	return true;
+}
+
+function clearAllMarks(): boolean {
+	if (trackId === undefined) return false;
+	const marks = marksFor(trackId);
+	if (marks.markers.length === 0 && !marks.slots.some((slot) => slot !== null)) return false;
+	saveMarks(trackId, emptyMarks());
+	return true;
+}
 
 function registerShortcuts() {
+	const mod = isMac ? "Meta" : "Ctrl";
+	const clearKeys = (key: string) => `${mod}+Shift+${key}`;
 	Shortcut.register(unloads, {
 		id: "waveform-seekbar.marker.add",
 		keys: "M",
@@ -618,26 +652,50 @@ function registerShortcuts() {
 		label: "Undo the last marker or hot cue edit",
 		action: () => (settings.hotkeys ? undoMarks() : false),
 	});
-	// Jump between every marker and cue on the track. Alt+Arrow is the default because
+	// Jump between every marker and hot cue on the track. Alt+Arrow is the default because
 	// PlayerKeyScroller (the shift+arrow skip plugin) owns Shift+ArrowLeft/Right.
 	Shortcut.register(unloads, {
 		id: "waveform-seekbar.mark.prev",
 		keys: "Alt+ArrowLeft",
-		label: "Jump to previous marker or cue",
+		label: "Jump to previous marker or hot cue",
 		action: () => (settings.hotkeys ? jumpCheckpoint(-1) : false),
 	});
 	Shortcut.register(unloads, {
 		id: "waveform-seekbar.mark.next",
 		keys: "Alt+ArrowRight",
-		label: "Jump to next marker or cue",
+		label: "Jump to next marker or hot cue",
 		action: () => (settings.hotkeys ? jumpCheckpoint(1) : false),
+	});
+	Shortcut.register(unloads, {
+		id: "waveform-seekbar.marker.delete",
+		keys: clearKeys("D"),
+		label: "Delete the marker nearest the playhead",
+		action: () => (settings.hotkeys ? deleteNearestMarker() : false),
+	});
+	Shortcut.register(unloads, {
+		id: "waveform-seekbar.markers.clear",
+		keys: clearKeys("M"),
+		label: "Clear all markers on the track",
+		action: () => (settings.hotkeys ? clearMarkers() : false),
+	});
+	Shortcut.register(unloads, {
+		id: "waveform-seekbar.cues.clear",
+		keys: clearKeys("C"),
+		label: "Clear all hot cues on the track",
+		action: () => (settings.hotkeys ? clearHotCues() : false),
+	});
+	Shortcut.register(unloads, {
+		id: "waveform-seekbar.marks.clear",
+		keys: clearKeys("A"),
+		label: "Clear all hot cues and markers on the track",
+		action: () => (settings.hotkeys ? clearAllMarks() : false),
 	});
 	for (let slot = 1; slot <= 10; slot++) {
 		const key = keyForSlot(slot)!;
 		Shortcut.register(unloads, {
 			id: `waveform-seekbar.jump.${slot}`,
 			keys: key,
-			label: `Jump to cue ${slot}`,
+			label: `Jump to hot cue ${slot}`,
 			action: () => {
 				if (!settings.hotkeys) return false;
 				const time = cueAtSlot(slot);
@@ -649,50 +707,27 @@ function registerShortcuts() {
 		Shortcut.register(unloads, {
 			id: `waveform-seekbar.set.${slot}`,
 			keys: isMac ? `Meta+${key}` : `Ctrl+${key}`,
-			label: `Set cue ${slot} at the playhead`,
+			label: `Set hot cue ${slot} at the playhead`,
 			action: () => (settings.hotkeys ? setCue(slot) : false),
 		});
 	}
 }
 
+/** Shift + Cmd/Ctrl + digit clears that hot cue slot. Matched on event.code because Shift+digit
+ *  changes event.key to a symbol ("!", "@", ...) on many layouts. */
 function onKeyDown(event: KeyboardEvent) {
-	if (!settings.hotkeys) return;
-	if (event.key === "Backspace") {
-		backspaceHeld = true;
-		return;
-	}
-	if (backspaceHeld && event.shiftKey && "macd".includes(event.key.toLowerCase())) {
-		// Shift+Backspace: +D deletes the nearest marker, +M clears markers, +C clears hot cues, +A clears all
-		if (Shortcut.isTyping(event) || Shortcut.isInPopup(event)) return;
-		if (trackId === undefined) return;
-		const marks = marksFor(trackId);
-		const key = event.key.toLowerCase();
-		if (key === "d") {
-			const index = nearestMarkerIndex(marks, livePosition());
-			if (index === undefined) return;
-			saveMarks(trackId, removeMarkerAt(marks, index));
-		} else {
-			const cleared = key === "m" ? { slots: [...marks.slots], markers: [] } : key === "c" ? { slots: emptyMarks().slots, markers: [...marks.markers] } : emptyMarks();
-			saveMarks(trackId, cleared);
-		}
-		event.preventDefault();
-		event.stopPropagation();
-		return;
-	}
-	if (resolveDigitChord(event, isMac, backspaceHeld) !== "delete") return;
+	if (!settings.hotkeys || !event.shiftKey) return;
+	const primary = isMac ? event.metaKey : event.ctrlKey;
+	const foreign = isMac ? event.ctrlKey : event.metaKey;
+	if (!primary || foreign || event.altKey) return;
+	const match = /^Digit([0-9])$/.exec(event.code);
+	if (match === null) return;
 	if (Shortcut.isTyping(event) || Shortcut.isInPopup(event)) return;
-	const slot = slotForKey(event.key);
-	if (slot === undefined || !clearCue(slot)) return;
+	const slot = slotForKey(match[1]!);
+	if (slot === undefined) return;
+	clearCue(slot);
 	event.preventDefault();
 	event.stopPropagation();
-}
-
-function onKeyUp(event: KeyboardEvent) {
-	if (event.key === "Backspace") backspaceHeld = false;
-}
-
-function onBlur() {
-	backspaceHeld = false;
 }
 
 // #endregion
@@ -702,13 +737,9 @@ function onBlur() {
 registerShortcuts();
 
 window.addEventListener("keydown", onKeyDown, true);
-window.addEventListener("keyup", onKeyUp, true);
-window.addEventListener("blur", onBlur);
 window.addEventListener("resize", requestDraw);
 unloads.add(() => {
 	window.removeEventListener("keydown", onKeyDown, true);
-	window.removeEventListener("keyup", onKeyUp, true);
-	window.removeEventListener("blur", onBlur);
 	window.removeEventListener("resize", requestDraw);
 });
 

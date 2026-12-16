@@ -30,19 +30,19 @@ export const Settings = () => {
 							<b>Cmd/Ctrl + digit</b> — set that hot cue at the playhead
 						</li>
 						<li>
-							<b>Shift+Backspace+digit</b> — clear that hot cue
+							<b>Cmd/Ctrl + Shift + digit</b> — clear that hot cue
 						</li>
 						<li>
-							<b>Shift+Backspace+D</b> — delete the marker nearest the playhead
+							<b>Cmd/Ctrl + Shift + D</b> — delete the marker nearest the playhead
 						</li>
 						<li>
-							<b>Shift+Backspace+M</b> — clear all markers on the track
+							<b>Cmd/Ctrl + Shift + M</b> — clear all markers on the track
 						</li>
 						<li>
-							<b>Shift+Backspace+C</b> — clear all hot cues on the track
+							<b>Cmd/Ctrl + Shift + C</b> — clear all hot cues on the track
 						</li>
 						<li>
-							<b>Shift+Backspace+A</b> — clear all hot cues and markers on the track
+							<b>Cmd/Ctrl + Shift + A</b> — clear all hot cues and markers on the track
 						</li>
 						<li>
 							<b>Cmd/Ctrl + Z</b> — undo the last marker or hot cue edit
