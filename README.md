@@ -12,7 +12,9 @@ and **cue points** per track.
   colour at 45% alpha so playback visibly fills the rail in. The loudness is read from a
   LOW-quality copy of the track in the background and cached per track ID, so second plays
   are instant. Falls back to a hairline when a track has no waveform (video, decode
-  failure).
+  failure). TIDAL's own seekbar track and fill are hidden while the rail shows, so the
+  played waveform replaces them rather than sitting over the grey/white line; they are
+  restored when the plugin unloads or the rail hides.
 - **Cue slots** — ten per track, one per number key. Setting a cue never overwrites an
   occupied slot: clear it first (`Shift`+`Backspace`+digit) to move it.
 - **Markers and cues on the rail** — each cue slot and marker draws a faint 1 px hairline
