@@ -106,7 +106,13 @@ export async function fetchStreamBytes(plan: StreamPlan, options: StreamFetchOpt
 }
 
 async function readUrl(url: string, fetchUrl: (url: string) => Promise<Response>): Promise<Uint8Array> {
-	const res = await fetchUrl(url);
+	let res: Response;
+	try {
+		res = await fetchUrl(url);
+	} catch {
+		// One retry for a dropped connection or connect timeout: a CDN blip shouldn't drop the track
+		res = await fetchUrl(url);
+	}
 	if (!res.ok) throw new Error(`Audio fetch failed, HTTP ${res.status}`);
 	return new Uint8Array(await res.arrayBuffer());
 }

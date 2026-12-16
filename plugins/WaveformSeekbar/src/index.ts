@@ -63,7 +63,10 @@ function setTrack(item: MediaItem | undefined) {
 	lastPosition = 0;
 	lastSignalAt = performance.now();
 	lastJump = undefined;
-	if (item !== undefined) void ensurePeaks(item);
+	cancelPrefetch();
+	if (item === undefined) return void requestDraw();
+	void ensurePeaks(item);
+	schedulePrefetch();
 	requestDraw();
 }
 
@@ -202,6 +205,44 @@ function glyphsFor(): MarkerGlyph[] {
 // #region Peaks
 
 const pendingPeaks = new Set<string>();
+/** Wait before computing the next queue track's shape, so the current track's own compute finishes first. */
+const PREFETCH_DELAY_MS = 1500;
+let prefetchTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Compute the next track in the play queue ahead of time, so its waveform is ready at once when it
+ * starts. One uncached LOW fetch takes several seconds, and the queue's next track is known while
+ * the current one plays.
+ */
+function schedulePrefetch(delay = PREFETCH_DELAY_MS) {
+	if (prefetchTimer !== undefined) clearTimeout(prefetchTimer);
+	prefetchTimer = undefined;
+	if (!settings.enabled) return;
+	prefetchTimer = setTimeout(() => {
+		prefetchTimer = undefined;
+		if (!settings.enabled) return;
+		// Read the queue again now: it may have changed while the timer waited
+		const queue = PlayState.playQueue;
+		const id = queue?.elements[queue.currentIndex + 1]?.mediaItemId;
+		if (id === undefined) return;
+		const key = String(id);
+		if (key === trackId || peaksStore.tracks[key] !== undefined || pendingPeaks.has(key)) return;
+		// Never compete with the current track's own fetch for bandwidth: check again shortly
+		if (trackId !== undefined && pendingPeaks.has(trackId)) {
+			schedulePrefetch(1000);
+			return;
+		}
+		void MediaItem.fromId(id)
+			.then((item) => (item === undefined ? undefined : ensurePeaks(item)))
+			.catch(trace.warn.withContext("prefetch"));
+	}, delay);
+}
+
+/** Stop a pending prefetch (track change, unload). */
+function cancelPrefetch() {
+	if (prefetchTimer !== undefined) clearTimeout(prefetchTimer);
+	prefetchTimer = undefined;
+}
 
 // Unpacking and shaping the stored peaks is per-track work, not per-frame: memoise the last
 // (packed peaks, column count) pair so the 60 fps redraw only re-shapes when either changes.
@@ -791,6 +832,7 @@ registerShortcuts();
 window.addEventListener("keydown", onKeyDown, true);
 window.addEventListener("resize", requestDraw);
 unloads.add(() => {
+	cancelPrefetch();
 	window.removeEventListener("keydown", onKeyDown, true);
 	window.removeEventListener("resize", requestDraw);
 });

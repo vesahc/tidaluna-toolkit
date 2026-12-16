@@ -100,6 +100,17 @@ test("fetchStreamBytes: refuses non-TIDAL urls and HTTP errors", async () => {
 	await assert.rejects(fetchStreamBytes({ urls: [AUDIO] }, { fetch: async () => new Response(null, { status: 403 }) }), /HTTP 403/);
 });
 
+test("fetchStreamBytes: retries once when the request itself fails", async () => {
+	let calls = 0;
+	const fetchFake = async () => {
+		if (++calls === 1) throw new TypeError("fetch failed");
+		return new Response(new Uint8Array([7, 8]));
+	};
+	const got = await fetchStreamBytes({ urls: [AUDIO] }, { fetch: fetchFake });
+	assert.deepEqual([...got], [7, 8]);
+	assert.equal(calls, 2);
+});
+
 test("concatBytes: joins parts", () => {
 	assert.deepEqual([...concatBytes([new Uint8Array([1, 2]), new Uint8Array([3]), new Uint8Array([])])], [1, 2, 3]);
 	assert.deepEqual([...concatBytes([])], []);
