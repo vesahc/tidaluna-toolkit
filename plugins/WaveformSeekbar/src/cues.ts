@@ -616,15 +616,4 @@ export function rowSummary(row: MarkedTrackRow): string {
 	return parts.join(" · ");
 }
 
-/** How many cue or marker chips fit on one line before the rest wrap to a new line below. */
-export const CHIPS_PER_ROW = 6;
-
-/** Split `items` into chunks of `perRow` (last chunk may be shorter). */
-export function rowsOf<T>(items: T[], perRow = CHIPS_PER_ROW): T[][] {
-	if (perRow < 1) return items.length === 0 ? [] : [items];
-	const rows: T[][] = [];
-	for (let i = 0; i < items.length; i += perRow) rows.push(items.slice(i, i + perRow));
-	return rows;
-}
-
 // #endregion

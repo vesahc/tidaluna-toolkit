@@ -11,7 +11,6 @@ import {
 	formatTime,
 	parseTags,
 	rowSummary,
-	rowsOf,
 	sortMarkedRows,
 	type MarkedSort,
 	type MarkedTrackRow,
@@ -523,24 +522,20 @@ const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, onPlay, onSetTag
 			</div>
 			{cueChips.length > 0 && (
 				<div style={styles.chipGroups} data-marked-cues>
-					{rowsOf(cueChips).map((chips, index) => (
-						<div key={index} style={styles.chipRow}>
-							{chips.map((chip) => (
-								<ChipButton key={`${chip.kind}-${chip.badge}-${chip.time}`} chip={chip} onClick={() => onPlay(row.id, chip.time)} />
-							))}
-						</div>
-					))}
+					<div style={styles.chipRow}>
+						{cueChips.map((chip) => (
+							<ChipButton key={`${chip.kind}-${chip.badge}-${chip.time}`} chip={chip} onClick={() => onPlay(row.id, chip.time)} />
+						))}
+					</div>
 				</div>
 			)}
 			{markerChips.length > 0 && (
 				<div style={styles.chipGroups} data-marked-markers>
-					{rowsOf(markerChips).map((chips, index) => (
-						<div key={index} style={styles.chipRow}>
-							{chips.map((chip) => (
-								<ChipButton key={`${chip.kind}-${chip.badge}-${chip.time}`} chip={chip} onClick={() => onPlay(row.id, chip.time)} />
-							))}
-						</div>
-					))}
+					<div style={styles.chipRow}>
+						{markerChips.map((chip) => (
+							<ChipButton key={`${chip.kind}-${chip.badge}-${chip.time}`} chip={chip} onClick={() => onPlay(row.id, chip.time)} />
+						))}
+					</div>
 				</div>
 			)}
 		</div>
