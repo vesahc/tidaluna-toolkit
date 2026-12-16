@@ -271,19 +271,22 @@ const TIME_TEXT = /^-?\d{1,2}:\d{2}$/;
  * Inside the seekbar row, hide everything that is not a time label (track line, fill, thumb),
  * keeping the row and the leaves whose text is a time. Returns true if this element holds a time.
  */
-function hideNonTimes(el: HTMLElement, bar: HTMLElement): boolean {
+function hideNonTimes(el: HTMLElement, bar: HTMLElement, times: HTMLElement[]): boolean {
 	if (el === bar) {
 		hideStock([el]);
 		return false;
 	}
 	const kids = Array.from(el.children) as HTMLElement[];
 	if (kids.length === 0) {
-		if (TIME_TEXT.test((el.textContent ?? "").trim())) return true;
+		if (TIME_TEXT.test((el.textContent ?? "").trim())) {
+			times.push(el);
+			return true;
+		}
 		hideStock([el]);
 		return false;
 	}
 	let hasTime = false;
-	for (const kid of kids) if (hideNonTimes(kid, bar)) hasTime = true;
+	for (const kid of kids) if (hideNonTimes(kid, bar, times)) hasTime = true;
 	if (!hasTime) hideStock([el]);
 	return hasTime;
 }
@@ -388,17 +391,31 @@ function layoutRail(): boolean {
 	const row = seekbarRow(footer, bar);
 	const section = row?.parentElement ?? null;
 	if (row !== undefined && section !== null && section !== footer) {
-		hideNonTimes(row, bar);
+		const times: HTMLElement[] = [];
+		hideNonTimes(row, bar, times);
 		const footerRect = footer.getBoundingClientRect();
 		const rowRect = row.getBoundingClientRect();
-		const rowCenter = rowRect.top + rowRect.height / 2;
+		// Centre the waveform on TIDAL's own time labels when they are found, so the times
+		// sit level with the waveform whatever the row's own box measures
+		let centreY = rowRect.top + rowRect.height / 2;
+		if (times.length > 0) {
+			let top = Infinity;
+			let bottom = -Infinity;
+			for (const t of times) {
+				const r = t.getBoundingClientRect();
+				if (r.height <= 0) continue;
+				top = Math.min(top, r.top);
+				bottom = Math.max(bottom, r.bottom);
+			}
+			if (bottom > top) centreY = (top + bottom) / 2;
+		}
 		// Canvas spans the whole row (times at its ends stay visible); waveform uses the bar span
 		canvasLeft = rowRect.left;
 		canvasWidth = rowRect.width;
 		waveLeft = Math.max(0, rect.left - rowRect.left);
 		waveWidth = rect.width;
-		// Waveform centred on the seekbar row, where TIDAL's time labels are centred
-		canvasTop = rowCenter - RAIL_HEIGHT / 2;
+		// Waveform centred on the time labels / seekbar row
+		canvasTop = centreY - RAIL_HEIGHT / 2;
 		// Lift the playback controls row only as much as it needs to clear the rail top
 		const controlsEl = settings.liftControls
 			? (Array.from(section.children) as HTMLElement[]).find(

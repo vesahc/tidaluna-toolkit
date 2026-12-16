@@ -61,7 +61,7 @@ export function powerColor(level: number, played: boolean): string {
 	const hue = Math.round(188 + 16 * v); // 188 -> 204
 	const saturation = Math.round(55 + 45 * v); // 55 -> 100
 	const lightness = Math.round(84 - 46 * v); // 84% (quiet, light) -> 38% (loud, dark)
-	if (!played) return `hsla(${hue}, ${saturation}%, ${lightness}%, 0.45)`;
+	if (!played) return `hsla(${hue}, ${saturation}%, ${lightness}%, 0.7)`;
 	return `hsl(${hue}, ${saturation}%, ${lightness}%)`;
 }
 
@@ -69,11 +69,11 @@ export type RailColorMode = "power" | "flat" | "mono";
 
 /** Bar colour for the chosen colour mode. */
 export function barColor(level: number, played: boolean, mode: RailColorMode = "power"): string {
-	if (mode === "flat") return played ? "hsl(191, 100%, 60%)" : "hsla(191, 100%, 60%, 0.35)";
+	if (mode === "flat") return played ? "hsl(191, 100%, 60%)" : "hsla(191, 100%, 60%, 0.6)";
 	if (mode === "mono") {
 		const v = Math.min(1, Math.max(0, Number.isFinite(level) ? level : 0));
 		const l = Math.round(55 + 30 * v);
-		return played ? `hsl(0, 0%, ${l}%)` : `hsla(0, 0%, ${l}%, 0.4)`;
+		return played ? `hsl(0, 0%, ${l}%)` : `hsla(0, 0%, ${l}%, 0.65)`;
 	}
 	return powerColor(level, played);
 }
