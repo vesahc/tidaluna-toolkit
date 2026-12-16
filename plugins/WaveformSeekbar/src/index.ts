@@ -5,6 +5,7 @@ import {
 	addMarker,
 	clearSlot,
 	emptyMarks,
+	formatTime,
 	getSlot,
 	nextCheckpoint,
 	normalizeMarks,
@@ -271,7 +272,9 @@ function applySectionShift(section: HTMLElement, shift: number) {
 	} else {
 		raisedSection.shift = next;
 	}
-	section.style.transform = next === 0 ? raisedSection.transform : `translateY(${-next}px)`;
+	// Compose with any transform another plugin put there rather than replacing it
+	const ours = next === 0 ? "" : ` translateY(${-next}px)`;
+	section.style.transform = `${raisedSection.transform}${ours}`.trim();
 }
 function restoreSectionShift() {
 	if (raisedSection === undefined) return;
@@ -340,20 +343,22 @@ function layoutRail(): boolean {
 	const row = seekbarRow(footer, bar);
 	const section = row?.parentElement ?? null;
 	if (row !== undefined && section !== null && section !== footer) {
+		// The scrubber row holds TIDAL's grey track line and its (static) time labels; the rail
+		// replaces the whole row and draws its own live times, so hide it too
+		hideStock([row]);
 		const footerRect = footer.getBoundingClientRect();
 		const rowRect = row.getBoundingClientRect();
 		const sectionRect = section.getBoundingClientRect();
-		// Where the row's bottom has to be for the rail to fit under it inside the footer
-		const targetRowBottom = footerRect.bottom - 4 - totalHeight;
-		const wanted = rowRect.bottom - targetRowBottom;
-		// Space the section can move up before its top meets the footer's top
+		// Rail starts 4 px under the playback buttons, overlaying where the row was
+		const topNow = rowRect.top - 2;
+		// If the rail would spill past the footer bottom, lift the section just enough to fit
+		const excess = topNow + totalHeight - (footerRect.bottom - 4);
 		const room = sectionRect.top - footerRect.top - 2;
 		const current = raisedSection?.el === section ? raisedSection.shift : 0;
-		// rowRect already reflects the current shift, so `wanted` is how much more to move
-		const nextShift = Math.min(Math.max(0, current + Math.max(0, wanted)), Math.max(0, current + room));
+		const additional = Math.min(Math.max(0, Math.ceil(excess)), Math.max(0, room));
+		const nextShift = current + additional;
 		applySectionShift(section, nextShift);
-		// Rail sits just under the (now shifted) seekbar row
-		railTop = rowRect.bottom - (nextShift - current) + 2;
+		railTop = topNow - additional;
 	}
 
 	const canvas = ensureRail();
@@ -401,6 +406,8 @@ function drawRail() {
 		hoverMarker,
 		revealLabels: hoverFrac !== null,
 		labelBand: LABEL_BAND,
+		elapsed: formatTime(position),
+		remaining: duration > 0 ? `-${formatTime(Math.max(0, duration - position))}` : undefined,
 	});
 }
 
