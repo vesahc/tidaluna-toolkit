@@ -2,6 +2,7 @@ import { LunaSelectItem, LunaSelectSetting, LunaSettings, LunaSwitchSetting } fr
 
 import React from "react";
 
+import { notifySettingsChanged } from "./runtime";
 import { settings, type ColorMode } from "./settingsStore";
 
 export const Settings = () => {
@@ -12,7 +13,15 @@ export const Settings = () => {
 
 	return (
 		<LunaSettings>
-			<LunaSwitchSetting title="Show waveform" desc="Draw the waveform rail in place of TIDAL's seekbar." checked={enabled} onChange={(_, checked) => setEnabled((settings.enabled = checked))} />
+			<LunaSwitchSetting
+				title="Show waveform"
+				desc="Draw the waveform rail in place of TIDAL's seekbar. Turning it off also stops background waveform reads and decoding."
+				checked={enabled}
+				onChange={(_, checked) => {
+					setEnabled((settings.enabled = checked));
+					notifySettingsChanged();
+				}}
+			/>
 			<LunaSwitchSetting
 				title="Cue and marker hotkeys"
 				desc={
@@ -55,14 +64,32 @@ export const Settings = () => {
 					</>
 				}
 				checked={hotkeys}
-				onChange={(_, checked) => setHotkeys((settings.hotkeys = checked))}
+				onChange={(_, checked) => {
+					setHotkeys((settings.hotkeys = checked));
+					notifySettingsChanged();
+				}}
 			/>
-			<LunaSelectSetting title="Colours" value={colorMode} onChange={(e) => setColorMode((settings.colorMode = e.target.value as ColorMode))}>
+			<LunaSelectSetting
+				title="Colours"
+				value={colorMode}
+				onChange={(e) => {
+					setColorMode((settings.colorMode = e.target.value as ColorMode));
+					notifySettingsChanged();
+				}}
+			>
 				<LunaSelectItem value="power" children="Power ramp (light cyan to dark teal)" />
 				<LunaSelectItem value="flat" children="TidaLuna accent (#31d8ff)" />
 				<LunaSelectItem value="mono" children="Monochrome" />
 			</LunaSelectSetting>
-			<LunaSwitchSetting title="Lift playback controls" desc="Move TIDAL's playback buttons up a few pixels so the rail clears them. Turn off to keep TIDAL's layout untouched." checked={liftControls} onChange={(_, checked) => setLiftControls((settings.liftControls = checked))} />
+			<LunaSwitchSetting
+				title="Lift playback controls"
+				desc="Move TIDAL's playback buttons up a few pixels so the rail clears them. Turn off to keep TIDAL's layout untouched."
+				checked={liftControls}
+				onChange={(_, checked) => {
+					setLiftControls((settings.liftControls = checked));
+					notifySettingsChanged();
+				}}
+			/>
 		</LunaSettings>
 	);
 };
