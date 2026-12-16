@@ -3,8 +3,10 @@
 Replaces TIDAL's plain seek bar with the track's own loudness shape, and adds **markers**
 and **cue points** per track.
 
-- **Waveform rail** — a 40 px band over TIDAL's seek bar (plus a 14 px label strip below
-  it), spanning the bar's width, drawn above the bar so the playback buttons are untouched.
+- **Waveform rail** — a 40 px band with a 14 px label strip below it, spanning the seek
+  bar's width and sitting above the seek bar row (growing up into the free space so it
+  ends just above the playback buttons), on a soft dark plate so the bars read over
+  TIDAL's dynamic footer background.
   Bars are 1 px with 1 px gaps, mirrored about the centre; the loudness shape is 1200 RMS
   buckets (~0.2 s each) so drum hits show. Colour is anchored on TidaLuna's accent
   `#31d8ff`: quiet bars are light pastel cyan, loud bars deep saturated teal-cyan (lighter
