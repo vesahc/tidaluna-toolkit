@@ -37,8 +37,10 @@ export interface MarkerGlyph {
 	label?: string;
 	/** Short identifier drawn beside the notch at all times (cue slot number, or the marker's M badge). */
 	badge?: string;
-	/** Index into the track's `markers` array, for right-click deletion. */
+	/** Index into the track's `markers` array, for right-click deletion/editing. */
 	markerIndex?: number;
+	/** Text shown instead of the badge while dragging, e.g. "M2 1:23". */
+	timeLabel?: string;
 	/** Position on the rail, 0..1. */
 	frac: number;
 }
@@ -198,7 +200,16 @@ export function paintRail(ctx: CanvasRenderingContext2D, options: PaintOptions):
 			// Identifiers: the slot number for a cue, the M badge for a marker; labels on hover.
 			// Drawn in the band below the waveform so numbers sit clear of the bars.
 			const badge = marker.slot !== undefined ? String(marker.slot) : marker.badge ?? "";
-			const label = badge !== "" ? badge : revealLabels || hot ? (marker.label ?? "").slice(0, 24) : "";
+			const label =
+				marker.timeLabel !== undefined && marker.timeLabel !== ""
+					? marker.timeLabel
+					: hot && marker.label !== undefined
+						? marker.label.slice(0, 24)
+						: badge !== ""
+							? badge
+							: revealLabels || hot
+								? (marker.label ?? "").slice(0, 24)
+								: "";
 			if (label !== "") {
 				ctx.globalAlpha = 1;
 				ctx.fillStyle = colors.marker;

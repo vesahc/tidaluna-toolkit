@@ -5,14 +5,19 @@ import {
 	addMarker,
 	clearSlot,
 	emptyMarks,
+	formatTime,
 	getSlot,
+	moveMarker,
+	nearestMark,
 	nearestMarkerIndex,
 	nextCheckpoint,
 	normalizeMarks,
 	removeMarkerAt,
+	setMarkerLabel,
 	setSlot,
 	slotForKey,
 	keyForSlot,
+	type MarkTarget,
 	type TrackMarks,
 } from "./cues";
 import { peaksFromAudio } from "./decode";
@@ -52,6 +57,7 @@ let currentItem: MediaItem | undefined;
 let duration = 0;
 
 function setTrack(item: MediaItem | undefined) {
+	closeLabelEditor(false);
 	currentItem = item;
 	trackId = item === undefined ? undefined : String(item.id);
 	duration = item?.duration ?? 0;
@@ -190,12 +196,11 @@ function glyphsFor(): MarkerGlyph[] {
 	marks.slots.forEach((time, i) => {
 		if (time !== null) glyphs.push({ slot: i + 1, frac: time / duration });
 	});
-	// Unlabelled M markers get a running badge (M1, M2, ... in time order) so they read as
-	// markers at a glance, distinct from the numbered cue slots
-	let badge = 0;
+	// Every M marker gets a running badge (M1, M2, ... in time order) so it reads as a
+	// marker at a glance, distinct from the numbered hot cue slots; its own label shows on
+	// hover instead of the badge
 	marks.markers.forEach((marker, index) => {
-		if (marker.label === undefined) badge++;
-		glyphs.push({ frac: marker.time / duration, label: marker.label, markerIndex: index, badge: marker.label === undefined ? `M${badge}` : undefined });
+		glyphs.push({ frac: marker.time / duration, label: marker.label, markerIndex: index, badge: `M${index + 1}` });
 	});
 	return glyphs;
 }
@@ -566,8 +571,9 @@ function drawRail() {
 	const position = scrubFrac !== null && duration > 0 ? scrubFrac * duration : livePosition();
 	const playedFrac = duration > 0 ? Math.min(1, Math.max(0, position / duration)) : 0;
 
-	const glyphs = glyphsFor();
-	const hoverMarker = hoverFrac === null ? undefined : markIndexAtX(glyphs, hoverFrac * width, width);
+	const glyphs = draggedGlyphs();
+	const dragging = draggingMark !== undefined;
+	const hoverMarker = dragging ? glyphs.findIndex((g) => matchesRef(g, draggingMark!.ref)) : hoverFrac === null ? undefined : markIndexAtX(glyphs, hoverFrac * width, width);
 
 	paintRail(ctx, {
 		width,
@@ -576,9 +582,9 @@ function drawRail() {
 		playedFrac,
 		colors: railColors(),
 		markers: glyphs,
-		hoverFrac,
-		hoverMarker,
-		revealLabels: hoverFrac !== null,
+		hoverFrac: dragging ? null : hoverFrac,
+		hoverMarker: hoverMarker === -1 ? undefined : hoverMarker,
+		revealLabels: !dragging && hoverFrac !== null,
 		labelBand: LABEL_BAND,
 		colorMode: settings.colorMode,
 	});
@@ -614,6 +620,118 @@ function frame() {
 
 // #region Pointer handling
 
+/** Identifies one marker or hot cue between pointer events (glyph array indices shift). */
+interface MarkRef {
+	slot?: number;
+	markerIndex?: number;
+}
+/** A marker or hot cue being dragged along the rail, before the drop saves it. */
+let draggingMark: { ref: MarkRef; startTime: number; time: number } | undefined;
+/** Last notch that was pressed, to recognise a double-click without relying on `dblclick`. */
+let lastMarkClick: { key: string; at: number } | undefined;
+const DOUBLE_CLICK_MS = 400;
+
+const refKey = (slot: number | undefined, markerIndex: number | undefined) => (slot !== undefined ? `s${slot}` : `m${markerIndex}`);
+function matchesRef(glyph: MarkerGlyph, ref: MarkRef): boolean {
+	if (ref.slot !== undefined) return glyph.slot === ref.slot;
+	return glyph.markerIndex !== undefined && glyph.markerIndex === ref.markerIndex;
+}
+
+/** Glyphs for drawing: while dragging, the dragged mark follows the pointer and shows its time. */
+function draggedGlyphs(): MarkerGlyph[] {
+	const glyphs = glyphsFor();
+	if (draggingMark === undefined || duration <= 0) return glyphs;
+	const frac = Math.min(1, Math.max(0, draggingMark.time / duration));
+	for (const glyph of glyphs) {
+		if (!matchesRef(glyph, draggingMark.ref)) continue;
+		glyph.frac = frac;
+		const name = glyph.slot !== undefined ? String(glyph.slot) : glyph.badge ?? "";
+		glyph.timeLabel = `${name} ${formatTime(draggingMark.time)}`.trim();
+		break;
+	}
+	return glyphs;
+}
+
+/** Open label editor for M markers (hot cues have no labels): a small input over the rail. */
+let labelEditor: HTMLInputElement | undefined;
+let labelEditorMarker: number | undefined;
+
+/** Close the label editor; `commit` saves the typed label, otherwise it is discarded. */
+function closeLabelEditor(commit: boolean) {
+	const input = labelEditor;
+	const markerIndex = labelEditorMarker;
+	const id = trackId;
+	labelEditor = undefined;
+	labelEditorMarker = undefined;
+	if (input === undefined) return;
+	const value = input.value;
+	input.remove();
+	if (commit && markerIndex !== undefined && id !== undefined) {
+		const marks = marksFor(id);
+		if (markerIndex >= 0 && markerIndex < marks.markers.length) {
+			const next = setMarkerLabel(marks, markerIndex, value);
+			if (next !== marks) saveMarks(id, next);
+		}
+	}
+	requestDraw();
+}
+
+function openLabelEditor(glyph: MarkerGlyph) {
+	if (glyph.markerIndex === undefined || rail === undefined) return;
+	closeLabelEditor(false);
+	const rect = rail.getBoundingClientRect();
+	const x = rect.left + waveLeft + glyph.frac * waveWidth;
+	const width = 160;
+	const input = document.createElement("input");
+	input.type = "text";
+	input.maxLength = 32;
+	input.value = glyph.label ?? "";
+	input.placeholder = "Marker label";
+	input.spellcheck = false;
+	const left = Math.min(Math.max(8, x - width / 2), Math.max(8, innerWidth - width - 8));
+	const above = rect.top - 26;
+	const top = above >= 8 ? above : Math.min(innerHeight - 26, rect.bottom + 4);
+	Object.assign(input.style, {
+		position: "fixed",
+		left: `${left}px`,
+		top: `${top}px`,
+		width: `${width}px`,
+		height: "22px",
+		boxSizing: "border-box",
+		padding: "0 6px",
+		zIndex: "2147483001",
+		font: "12px JetBrains Mono, ui-monospace, monospace",
+		color: "#ffffff",
+		background: "rgba(16, 20, 24, 0.96)",
+		border: "1px solid #ffd166",
+		borderRadius: "4px",
+		outline: "none",
+	} as Partial<CSSStyleDeclaration>);
+	document.body.appendChild(input);
+	labelEditor = input;
+	labelEditorMarker = glyph.markerIndex;
+	input.focus();
+	input.select();
+	let finished = false;
+	const finish = (commit: boolean) => {
+		if (finished) return;
+		finished = true;
+		closeLabelEditor(commit);
+	};
+	input.addEventListener("keydown", (event) => {
+		event.stopPropagation();
+		if (event.key === "Enter") {
+			event.preventDefault();
+			finish(true);
+		} else if (event.key === "Escape") {
+			event.preventDefault();
+			finish(false);
+		}
+	});
+	input.addEventListener("blur", () => finish(true));
+	input.addEventListener("pointerdown", (event) => event.stopPropagation());
+}
+
 function localFrac(event: PointerEvent): number {
 	if (rail === undefined) return 0;
 	const rect = rail.getBoundingClientRect();
@@ -622,22 +740,87 @@ function localFrac(event: PointerEvent): number {
 
 function onPointerDown(event: PointerEvent) {
 	if (event.button !== 0 || duration <= 0) return;
+	const frac = localFrac(event);
+	// Pressing a notch grabs the mark instead of scrubbing the waveform
+	const glyphs = glyphsFor();
+	const hit = markIndexAtX(glyphs, frac * waveWidth, waveWidth);
+	if (hit !== undefined) {
+		const glyph = glyphs[hit]!;
+		const key = refKey(glyph.slot, glyph.markerIndex);
+		const now = performance.now();
+		const doubleClick = lastMarkClick?.key === key && now - lastMarkClick.at < DOUBLE_CLICK_MS;
+		lastMarkClick = doubleClick ? undefined : { key, at: now };
+		event.preventDefault();
+		event.stopPropagation();
+		if (doubleClick) {
+			// Double-clicking a marker opens its label editor; hot cues have no labels
+			if (glyph.markerIndex !== undefined) openLabelEditor(glyph);
+			return;
+		}
+		rail?.setPointerCapture(event.pointerId);
+		const time = frac * duration;
+		draggingMark = { ref: glyph.slot !== undefined ? { slot: glyph.slot } : { markerIndex: glyph.markerIndex }, startTime: time, time };
+		if (rail !== undefined) rail.style.cursor = "grabbing";
+		requestDraw();
+		return;
+	}
+	lastMarkClick = undefined;
 	event.preventDefault();
 	event.stopPropagation();
 	rail?.setPointerCapture(event.pointerId);
 	scrubbed = true;
-	scrubFrac = localFrac(event);
+	scrubFrac = frac;
 	hoverFrac = scrubFrac;
 	requestDraw();
 }
 
 function onPointerMove(event: PointerEvent) {
-	hoverFrac = localFrac(event);
+	const frac = localFrac(event);
+	if (draggingMark !== undefined) {
+		draggingMark.time = frac * duration;
+		requestDraw();
+		return;
+	}
+	hoverFrac = frac;
 	if (scrubbed) scrubFrac = hoverFrac;
+	else if (rail !== undefined) {
+		const glyphs = glyphsFor();
+		rail.style.cursor = markIndexAtX(glyphs, frac * waveWidth, waveWidth) === undefined ? "pointer" : "grab";
+	}
 	requestDraw();
 }
 
+/** Save a dragged mark at its drop time; an unmoved mark writes nothing (no undo entry). */
+function dropDraggedMark() {
+	const drag = draggingMark;
+	draggingMark = undefined;
+	if (rail !== undefined) rail.style.cursor = "pointer";
+	if (drag === undefined || trackId === undefined) return;
+	const time = Math.min(duration, Math.max(0, drag.time));
+	// Ignore sub-pixel jitter on what was a plain click (opening the editor, not a drag)
+	if (Math.abs(time - drag.startTime) < 0.005) return;
+	const marks = marksFor(trackId);
+	const next = drag.ref.slot !== undefined ? setSlot(marks, drag.ref.slot, time) : drag.ref.markerIndex !== undefined ? moveMarker(marks, drag.ref.markerIndex, time) : marks;
+	if (next !== marks) saveMarks(trackId, next);
+}
+
 function onPointerUp(event: PointerEvent) {
+	if (event.type === "pointercancel") {
+		draggingMark = undefined;
+		scrubbed = false;
+		scrubFrac = null;
+		if (rail !== undefined) rail.style.cursor = "pointer";
+		requestDraw();
+		return;
+	}
+	if (draggingMark !== undefined) {
+		event.preventDefault();
+		event.stopPropagation();
+		draggingMark.time = localFrac(event) * duration;
+		dropDraggedMark();
+		requestDraw();
+		return;
+	}
 	if (!scrubbed) return;
 	scrubbed = false;
 	const frac = localFrac(event);
@@ -652,7 +835,7 @@ function onPointerUp(event: PointerEvent) {
 }
 
 function onPointerLeave() {
-	if (!scrubbed) hoverFrac = null;
+	if (!scrubbed && draggingMark === undefined) hoverFrac = null;
 	requestDraw();
 }
 
@@ -712,6 +895,28 @@ function clearAllMarks(): boolean {
 	return true;
 }
 
+/** How close the playhead has to be to a mark for the nudge keys to move it. */
+const NUDGE_RADIUS_S = 2;
+
+/**
+ * Move the marker or hot cue nearest the playhead by `deltaMs` milliseconds, clamped to the
+ * track. Only acts when the playhead is within {@link NUDGE_RADIUS_S} seconds of it, so the
+ * keys never reach across the track and move something the user cannot see.
+ */
+function nudgeNearest(deltaMs: number): boolean {
+	if (trackId === undefined || duration <= 0) return false;
+	const marks = marksFor(trackId);
+	const target: MarkTarget | undefined = nearestMark(marks, livePosition(), NUDGE_RADIUS_S);
+	if (target === undefined) return false;
+	const time = Math.min(duration, Math.max(0, Math.round((target.time + deltaMs / 1000) * 1000) / 1000));
+	if (time === target.time) return false;
+	const next =
+		target.slot !== undefined ? setSlot(marks, target.slot, time) : target.markerIndex !== undefined ? moveMarker(marks, target.markerIndex, time) : marks;
+	if (next === marks) return false;
+	saveMarks(trackId, next);
+	return true;
+}
+
 /** Drop the current track's cached waveform and compute it again (e.g. to pick up a reader fix). */
 function recomputePeaks(): boolean {
 	if (currentItem === undefined) return false;
@@ -752,6 +957,30 @@ function registerShortcuts() {
 		keys: "Alt+ArrowRight",
 		label: "Jump to next marker or hot cue",
 		action: () => (settings.hotkeys ? jumpCheckpoint(1) : false),
+	});
+	Shortcut.register(unloads, {
+		id: "waveform-seekbar.nudge.back.10",
+		keys: "Alt+Shift+ArrowLeft",
+		label: "Nudge the nearest marker or hot cue 10 ms earlier",
+		action: () => (settings.hotkeys ? nudgeNearest(-10) : false),
+	});
+	Shortcut.register(unloads, {
+		id: "waveform-seekbar.nudge.fwd.10",
+		keys: "Alt+Shift+ArrowRight",
+		label: "Nudge the nearest marker or hot cue 10 ms later",
+		action: () => (settings.hotkeys ? nudgeNearest(10) : false),
+	});
+	Shortcut.register(unloads, {
+		id: "waveform-seekbar.nudge.back.100",
+		keys: `${mod}+Alt+Shift+ArrowLeft`,
+		label: "Nudge the nearest marker or hot cue 100 ms earlier",
+		action: () => (settings.hotkeys ? nudgeNearest(-100) : false),
+	});
+	Shortcut.register(unloads, {
+		id: "waveform-seekbar.nudge.fwd.100",
+		keys: `${mod}+Alt+Shift+ArrowRight`,
+		label: "Nudge the nearest marker or hot cue 100 ms later",
+		action: () => (settings.hotkeys ? nudgeNearest(100) : false),
 	});
 	Shortcut.register(unloads, {
 		id: "waveform-seekbar.marker.delete",
@@ -833,6 +1062,7 @@ window.addEventListener("keydown", onKeyDown, true);
 window.addEventListener("resize", requestDraw);
 unloads.add(() => {
 	cancelPrefetch();
+	closeLabelEditor(false);
 	window.removeEventListener("keydown", onKeyDown, true);
 	window.removeEventListener("resize", requestDraw);
 });
