@@ -34,6 +34,7 @@ import { LABEL_BAND, RAIL_HEIGHT, columnCount, fractionAtX, markIndexAtX, paintR
 import { PEAK_BUCKETS, packPeaks, shapeColumns, unpackPeaks } from "./peaks";
 import { settings } from "./settingsStore";
 import { fetchTrackBytes } from "./stream.native";
+import { onSettingsChanged } from "./runtime";
 
 export { Settings } from "./Settings";
 
@@ -446,6 +447,7 @@ function storePeaks(id: string, peaks: number[]) {
 
 /** Read a track's loudness shape: LOW-quality stream bytes from native, decoded with WebAudio. */
 async function ensurePeaks(item: MediaItem, announce = false) {
+	if (!settings.enabled) return;
 	const id = String(item.id);
 	if (peaksStore.tracks[id] !== undefined || pendingPeaks.has(id)) return;
 	// Videos and some unavailable tracks have no audio stream shape to draw
@@ -454,12 +456,15 @@ async function ensurePeaks(item: MediaItem, announce = false) {
 	try {
 		const started = performance.now();
 		const info = await getPlaybackInfo(item.id, "LOW");
-		if (info === undefined) return;
+		if (info === undefined || !settings.enabled) return;
 		const infoAt = performance.now();
 		const bytes = await fetchTrackBytes(info);
+		// Toggled off while the read was in flight: stop before decoding and writing storage
+		if (!settings.enabled) return;
 		const fetchAt = performance.now();
 		const audio = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 		const peaks = await peaksFromAudio(audio, PEAKS_N);
+		if (!settings.enabled) return;
 		const decodeAt = performance.now();
 		// The user may have skipped on while this was decoding: still cache, but only this
 		// track's own shape, never paint another track's
@@ -776,6 +781,12 @@ let needsDraw = true;
 let lastSettingsKey = "";
 
 function frame() {
+	rafHandle = 0;
+	if (!settings.enabled) {
+		// One pass to hide the rail and restore TIDAL's seekbar/controls, then the loop idles
+		layoutRail();
+		return;
+	}
 	rafHandle = requestAnimationFrame(frame);
 	// React to settings toggles even while paused
 	const settingsKey = `${settings.enabled}|${settings.colorMode}|${settings.liftControls}`;
@@ -788,6 +799,17 @@ function frame() {
 	if (!active) return;
 	needsDraw = false;
 	drawRail();
+}
+
+function startLoop() {
+	if (rafHandle !== 0) return;
+	rafHandle = requestAnimationFrame(frame);
+}
+
+function stopLoop() {
+	if (rafHandle === 0) return;
+	cancelAnimationFrame(rafHandle);
+	rafHandle = 0;
 }
 
 // #endregion
@@ -1093,7 +1115,7 @@ function nudgeNearest(deltaMs: number): boolean {
 
 /** Drop the current track's cached waveform and compute it again (e.g. to pick up a reader fix). */
 function recomputePeaks(): boolean {
-	if (currentItem === undefined) return false;
+	if (currentItem === undefined || !settings.enabled) return false;
 	const id = String(currentItem.id);
 	// A compute already in flight stores fresh peaks when it finishes, so don't start a second fetch
 	if (peaksStore.tracks[id] !== undefined) delete peaksStore.tracks[id];
@@ -1295,8 +1317,20 @@ const initial = await MediaItem.fromPlaybackContext().catch((err) => {
 });
 if (initial !== undefined) setTrack(initial);
 
-rafHandle = requestAnimationFrame(frame);
-unloads.add(() => cancelAnimationFrame(rafHandle));
+const offSettings = onSettingsChanged(() => {
+	if (!settings.enabled) {
+		cancelPrefetch();
+		stopLoop();
+		// Hide the rail and restore TIDAL's own bar/controls right away, even while paused
+		layoutRail();
+	} else {
+		startLoop();
+	}
+	requestDraw();
+});
+unloads.add(offSettings);
+startLoop();
+unloads.add(() => stopLoop());
 
 trace.msg.log("Waveform seekbar loaded");
 

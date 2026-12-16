@@ -94,7 +94,7 @@ field instead.
 
 Luna Settings → Plugins → Waveform Seekbar:
 
-- **Show waveform** — off restores TIDAL's own seekbar and layout.
+- **Show waveform** — off restores TIDAL's own seekbar and layout and stops background waveform fetches and decoding.
 - **Cue and marker hotkeys** — on/off for every shortcut below.
 - **Colours** — power ramp (light cyan → dark teal), TidaLuna accent `#31d8ff`, or monochrome.
 - **Lift playback controls** — move TIDAL's playback buttons up to clear the rail (off keeps TIDAL's layout untouched).
