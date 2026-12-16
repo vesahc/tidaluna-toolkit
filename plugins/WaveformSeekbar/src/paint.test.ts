@@ -50,15 +50,19 @@ test("fractionAtX clamps to 0..1", () => {
 	assert.equal(fractionAtX(10, 0), 0);
 });
 
-test("powerColor uses a green ramp that brightens with loudness and keeps unplayed bars muted", () => {
+test("powerColor is a TidaLuna cyan ramp: light for quiet, dark and saturated for loud", () => {
 	const quiet = powerColor(0, true);
 	const loud = powerColor(1, true);
-	const hue = (c: string) => Number(/hsl\((\d+)/.exec(c)![1]);
-	const light = (c: string) => Number(/hsl\(\d+, \d+%, (\d+)%\)/.exec(c)![1]);
-	assert.ok(hue(quiet) >= 140 && hue(quiet) <= 175, `quiet not green: ${quiet}`);
-	assert.ok(hue(loud) >= 100 && hue(loud) <= 135, `loud not green: ${loud}`);
-	assert.ok(hue(quiet) - hue(loud) >= 30);
-	assert.ok(light(loud) > light(quiet) + 10);
+	const num = (c: string, re: RegExp) => Number(re.exec(c)![1]);
+	assert.ok(quiet.startsWith("hsl("), quiet);
+	assert.ok(loud.startsWith("hsl("), loud);
+	const qHue = num(quiet, /hsl\((\d+)/), lHue = num(loud, /hsl\((\d+)/);
+	assert.ok(qHue >= 180 && qHue <= 195, `quiet hue ${qHue}`);
+	assert.ok(lHue >= 195 && lHue <= 215, `loud hue ${lHue}`);
+	const qL = num(quiet, /hsl\(\d+, \d+%, (\d+)%\)/), lL = num(loud, /hsl\(\d+, \d+%, (\d+)%\)/);
+	assert.ok(qL - lL >= 30, `quiet ${qL}% should be much lighter than loud ${lL}%`);
+	const qS = num(quiet, /hsl\(\d+, (\d+)%/), lS = num(loud, /hsl\(\d+, (\d+)%/);
+	assert.ok(lS > qS, `loud saturation ${lS} should exceed quiet ${qS}`);
 	// unplayed bars are hsla with alpha < 1
 	assert.ok(powerColor(0.5, false).startsWith("hsla("));
 	assert.ok(/0\.\d+\)$/.test(powerColor(0.5, false)));
