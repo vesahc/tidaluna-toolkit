@@ -18,7 +18,10 @@ import { peaksFromAudio } from "./decode";
 import { resolveDigitChord } from "./keys";
 import { LABEL_BAND, RAIL_HEIGHT, columnCount, fractionAtX, markIndexAtX, paintRail, type MarkerGlyph, type RailColors } from "./paint";
 import { PEAK_BUCKETS, packPeaks, shapeColumns, unpackPeaks } from "./peaks";
+import { settings } from "./settings";
 import { fetchTrackBytes } from "./stream.native";
+
+export { Settings } from "./Settings";
 
 export const { trace, errSignal } = Tracer("[WaveformSeekbar]");
 export const unloads = new Set<LunaUnload>();
@@ -367,6 +370,12 @@ function layoutRail(): boolean {
 		if (rail !== undefined) rail.style.display = "none";
 		return false;
 	}
+	if (!settings.enabled) {
+		if (rail !== undefined) rail.style.display = "none";
+		restoreStock();
+		controlsShift = restoreShift(controlsShift);
+		return false;
+	}
 	hideStock(rect.els);
 
 	const totalHeight = RAIL_HEIGHT + LABEL_BAND;
@@ -391,9 +400,11 @@ function layoutRail(): boolean {
 		// Waveform centred on the seekbar row, where TIDAL's time labels are centred
 		canvasTop = rowCenter - RAIL_HEIGHT / 2;
 		// Lift the playback controls row only as much as it needs to clear the rail top
-		const controlsEl = (Array.from(section.children) as HTMLElement[]).find(
-			(child) => child !== row && !child.contains(bar) && child.getBoundingClientRect().height >= 24,
-		);
+		const controlsEl = settings.liftControls
+			? (Array.from(section.children) as HTMLElement[]).find(
+					(child) => child !== row && !child.contains(bar) && child.getBoundingClientRect().height >= 24,
+				)
+			: undefined;
 		if (controlsEl !== undefined) {
 			const cr = controlsEl.getBoundingClientRect();
 			const needed = cr.bottom + 2 - canvasTop;
@@ -458,6 +469,7 @@ function drawRail() {
 		hoverMarker,
 		revealLabels: hoverFrac !== null,
 		labelBand: LABEL_BAND,
+		colorMode: settings.colorMode,
 	});
 	ctx.restore();
 }
@@ -557,6 +569,7 @@ function registerShortcuts() {
 			keys: key,
 			label: `Jump to cue ${slot}`,
 			action: () => {
+				if (!settings.hotkeys) return false;
 				const time = cueAtSlot(slot);
 				if (time === undefined) return false;
 				seekTo(time);
@@ -567,14 +580,14 @@ function registerShortcuts() {
 			id: `waveform-seekbar.set.${slot}`,
 			keys: isMac ? `Meta+${key}` : `Ctrl+${key}`,
 			label: `Set cue ${slot} at the playhead`,
-			action: () => setCue(slot),
+			action: () => (settings.hotkeys ? setCue(slot) : false),
 		});
 	}
 	Shortcut.register(unloads, {
 		id: "waveform-seekbar.marker.add",
 		keys: "M",
 		label: "Add a marker at the playhead",
-		action: () => addMarkerAtPlayhead(),
+		action: () => (settings.hotkeys ? addMarkerAtPlayhead() : false),
 	});
 	// Jump between every marker and cue on the track. Alt+Arrow is the default because
 	// PlayerKeyScroller (the shift+arrow skip plugin) owns Shift+ArrowLeft/Right.
@@ -582,17 +595,18 @@ function registerShortcuts() {
 		id: "waveform-seekbar.mark.prev",
 		keys: "Alt+ArrowLeft",
 		label: "Jump to previous marker or cue",
-		action: () => jumpCheckpoint(-1),
+		action: () => (settings.hotkeys ? jumpCheckpoint(-1) : false),
 	});
 	Shortcut.register(unloads, {
 		id: "waveform-seekbar.mark.next",
 		keys: "Alt+ArrowRight",
 		label: "Jump to next marker or cue",
-		action: () => jumpCheckpoint(1),
+		action: () => (settings.hotkeys ? jumpCheckpoint(1) : false),
 	});
 }
 
 function onKeyDown(event: KeyboardEvent) {
+	if (!settings.hotkeys) return;
 	if (event.key === "Backspace") {
 		backspaceHeld = true;
 		return;
