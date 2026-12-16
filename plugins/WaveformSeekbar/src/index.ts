@@ -217,14 +217,32 @@ const isMac = /Mac/.test(navigator.platform || navigator.userAgent);
 /** The seekbar's track: #progressBar, or its wider parent when the element is just the fill. */
 function trackRect(bar: HTMLElement): { left: number; top: number; bottom: number; width: number; height: number; els: HTMLElement[] } {
 	const br = bar.getBoundingClientRect();
+	const els = [bar];
 	const parent = bar.parentElement;
 	if (parent !== null) {
 		const pr = parent.getBoundingClientRect();
+		// The track wrapper behind the fill is the same size as the fill: hide it too
+		if (pr.width <= br.width * 1.5 && pr.height <= 8) els.push(parent);
 		if (pr.width > br.width * 1.5 && pr.height >= 2 && pr.height <= 40) {
-			return { left: pr.left, top: pr.top, bottom: pr.bottom, width: pr.width, height: pr.height, els: [bar, parent] };
+			els.push(parent);
+			return { left: pr.left, top: pr.top, bottom: pr.bottom, width: pr.width, height: pr.height, els };
 		}
 	}
-	return { left: br.left, top: br.top, bottom: br.bottom, width: br.width, height: br.height, els: [bar] };
+	return { left: br.left, top: br.top, bottom: br.bottom, width: br.width, height: br.height, els };
+}
+
+/**
+ * The seekbar row (`_scrubberRow_...`): the ancestor of #progressBar that holds the bar and
+ * its time labels. TIDAL's centre section stacks the playback buttons over this row, with
+ * ~29 px of free space above the buttons and ~30 px below the row.
+ */
+function seekbarRow(footer: HTMLElement, bar: HTMLElement): HTMLElement | undefined {
+	const br = bar.getBoundingClientRect();
+	for (let el: HTMLElement | null = bar.parentElement; el !== null && el !== footer; el = el.parentElement) {
+		const rect = el.getBoundingClientRect();
+		if (rect.height >= 12 && rect.height <= 30 && rect.width >= br.width * 1.15 && footer.contains(el)) return el;
+	}
+	return undefined;
 }
 
 // TIDAL's own seekbar (the grey track and the white fill it grows) is hidden while the rail
@@ -240,6 +258,25 @@ function hideStock(els: HTMLElement[]) {
 function restoreStock() {
 	for (const [el, visibility] of hiddenStock) el.style.visibility = visibility;
 	hiddenStock.clear();
+}
+
+// Shifting the centre section up keeps the playback buttons clear of the rail, which sits
+// in the space below the seekbar row. Tracked so unload restores TIDAL's own layout.
+let raisedSection: { el: HTMLElement; transform: string; shift: number } | undefined;
+function applySectionShift(section: HTMLElement, shift: number) {
+	if (raisedSection !== undefined && raisedSection.el !== section) restoreSectionShift();
+	const next = Math.max(0, Math.round(shift));
+	if (raisedSection === undefined) {
+		raisedSection = { el: section, transform: section.style.transform, shift: next };
+	} else {
+		raisedSection.shift = next;
+	}
+	section.style.transform = next === 0 ? raisedSection.transform : `translateY(${-next}px)`;
+}
+function restoreSectionShift() {
+	if (raisedSection === undefined) return;
+	raisedSection.el.style.transform = raisedSection.transform;
+	raisedSection = undefined;
 }
 
 function railColors(): RailColors {
@@ -275,6 +312,7 @@ function ensureRail(): HTMLCanvasElement {
 		canvas.removeEventListener("contextmenu", onContextMenu);
 		canvas.remove();
 		restoreStock();
+		restoreSectionShift();
 	});
 	rail = canvas;
 	return canvas;
@@ -284,8 +322,9 @@ function layoutRail(): boolean {
 	const now = performance.now();
 	if (rail === undefined && now - lastLookup < LOOKUP_INTERVAL_MS) return false;
 	lastLookup = now;
+	const footer = document.getElementById("footerPlayer");
 	const bar = document.getElementById("progressBar");
-	if (bar === null || duration <= 0) {
+	if (footer === null || bar === null || duration <= 0) {
 		if (rail !== undefined) rail.style.display = "none";
 		return false;
 	}
@@ -295,17 +334,37 @@ function layoutRail(): boolean {
 		return false;
 	}
 	hideStock(rect.els);
+
+	const totalHeight = RAIL_HEIGHT + LABEL_BAND;
+	let railTop = rect.top - 2 - totalHeight;
+	const row = seekbarRow(footer, bar);
+	const section = row?.parentElement ?? null;
+	if (row !== undefined && section !== null && section !== footer) {
+		const footerRect = footer.getBoundingClientRect();
+		const rowRect = row.getBoundingClientRect();
+		const sectionRect = section.getBoundingClientRect();
+		// Where the row's bottom has to be for the rail to fit under it inside the footer
+		const targetRowBottom = footerRect.bottom - 4 - totalHeight;
+		const wanted = rowRect.bottom - targetRowBottom;
+		// Space the section can move up before its top meets the footer's top
+		const room = sectionRect.top - footerRect.top - 2;
+		const current = raisedSection?.el === section ? raisedSection.shift : 0;
+		// rowRect already reflects the current shift, so `wanted` is how much more to move
+		const nextShift = Math.min(Math.max(0, current + Math.max(0, wanted)), Math.max(0, current + room));
+		applySectionShift(section, nextShift);
+		// Rail sits just under the (now shifted) seekbar row
+		railTop = rowRect.bottom - (nextShift - current) + 2;
+	}
+
 	const canvas = ensureRail();
 	canvas.style.display = "block";
 	canvas.style.left = `${rect.left}px`;
 	canvas.style.width = `${rect.width}px`;
-	canvas.style.height = `${RAIL_HEIGHT + LABEL_BAND}px`;
-	// Sit the whole rail (waveform + label strip) above the seekbar row so it cannot touch
-	// the playback buttons, growing up into the empty space above them
-	canvas.style.top = `${rect.top - 2 - (RAIL_HEIGHT + LABEL_BAND)}px`;
+	canvas.style.height = `${totalHeight}px`;
+	canvas.style.top = `${railTop}px`;
 	const dpr = Math.max(1, window.devicePixelRatio || 1);
 	const pw = Math.round(rect.width * dpr);
-	const ph = Math.round((RAIL_HEIGHT + LABEL_BAND) * dpr);
+	const ph = Math.round(totalHeight * dpr);
 	if (canvas.width !== pw || canvas.height !== ph) {
 		canvas.width = pw;
 		canvas.height = ph;
