@@ -50,12 +50,15 @@ test("fractionAtX clamps to 0..1", () => {
 	assert.equal(fractionAtX(10, 0), 0);
 });
 
-test("powerColor shifts hue with loudness and keeps unplayed bars muted", () => {
+test("powerColor uses a green ramp that brightens with loudness and keeps unplayed bars muted", () => {
 	const quiet = powerColor(0, true);
 	const loud = powerColor(1, true);
-	const quietHue = Number(/hsl\((\d+)/.exec(quiet)![1]);
-	const loudHue = Number(/hsl\((\d+)/.exec(loud)![1]);
-	assert.ok(loudHue > quietHue + 100, `quiet ${quiet} loud ${loud}`);
+	const hue = (c: string) => Number(/hsl\((\d+)/.exec(c)![1]);
+	const light = (c: string) => Number(/hsl\(\d+, \d+%, (\d+)%\)/.exec(c)![1]);
+	assert.ok(hue(quiet) >= 140 && hue(quiet) <= 175, `quiet not green: ${quiet}`);
+	assert.ok(hue(loud) >= 100 && hue(loud) <= 135, `loud not green: ${loud}`);
+	assert.ok(hue(quiet) - hue(loud) >= 30);
+	assert.ok(light(loud) > light(quiet) + 10);
 	// unplayed bars are hsla with alpha < 1
 	assert.ok(powerColor(0.5, false).startsWith("hsla("));
 	assert.ok(/0\.\d+\)$/.test(powerColor(0.5, false)));

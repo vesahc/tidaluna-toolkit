@@ -2,10 +2,9 @@
  * Geometry and painting for the rail.
  *
  * Layout follows Waves' now-playing rail: bars with 1 px gaps, mirrored about the centre
- * line, the played fraction coloured, the rest muted. The rail is a backdrop the size of
- * the centre controls cluster (seekbar + playback buttons); each bar's colour carries the
- * track's loudness at that moment: cool cyan where it is quiet through to hot magenta at
- * the peaks.
+ * line, the played fraction coloured, the rest muted. Each bar's colour carries the track's
+ * loudness at that moment, in TidaLuna's greens: deeper teal where it is quiet through to
+ * bright lime at the peaks.
  *
  * Markers are recognisable without dominating the bar: a faint hairline through the
  * waveform, a small notch on the top edge, and for cue slots a number beside the notch so
@@ -16,7 +15,7 @@
 export const BAR_WIDTH = 2;
 export const BAR_GAP = 1;
 export const MIN_BAR_HEIGHT = 2;
-export const RAIL_HEIGHT = 20;
+export const RAIL_HEIGHT = 40;
 
 /** How close (px) a pointer must be to a marker for hover/right-click to mean it. */
 export const MARKER_HIT_PX = 6;
@@ -33,6 +32,8 @@ export interface MarkerGlyph {
 	slot?: number;
 	/** Label of a slot-less marker. */
 	label?: string;
+	/** Short identifier drawn beside the notch at all times (cue slot number, or the marker's M badge). */
+	badge?: string;
 	/** Index into the track's `markers` array, for right-click deletion. */
 	markerIndex?: number;
 	/** Position on the rail, 0..1. */
@@ -47,16 +48,17 @@ export interface RailColors {
 export const DEFAULT_COLORS: RailColors = { marker: "#ffd166", text: "#ffffff" };
 
 /**
- * Bar colour for a loudness level 0..1. Played bars run from cyan (quiet) through violet
- * to hot magenta and brighten as they get louder; unplayed bars share the hue at low
- * saturation and alpha so the shape stays readable without competing with the played half.
+ * Bar colour for a loudness level 0..1. Played bars run from a deep teal-green (quiet)
+ * to a bright lime-green (loud), getting brighter as they get louder; unplayed bars share
+ * the hue at low saturation and alpha so the shape stays readable without competing with
+ * the played half.
  */
 export function powerColor(level: number, played: boolean): string {
 	const v = Math.min(1, Math.max(0, Number.isFinite(level) ? level : 0));
-	const hue = Math.round(200 + 130 * v);
-	if (!played) return `hsla(${hue}, 55%, 62%, ${(0.22 + 0.3 * v).toFixed(2)})`;
-	const saturation = Math.round(78 + 17 * v);
-	const lightness = Math.round(48 + 24 * v);
+	const hue = Math.round(165 - 45 * v); // teal-green -> lime
+	if (!played) return `hsla(${hue}, 45%, 62%, ${(0.22 + 0.3 * v).toFixed(2)})`;
+	const saturation = Math.round(62 + 20 * v);
+	const lightness = Math.round(42 + 20 * v);
 	return `hsl(${hue}, ${saturation}%, ${lightness}%)`;
 }
 
@@ -168,16 +170,19 @@ export function paintRail(ctx: CanvasRenderingContext2D, options: PaintOptions):
 			ctx.closePath();
 			ctx.fill();
 
-			// Slot numbers always show (a slot's identity is its number); marker labels only on hover
-			const label = marker.slot !== undefined ? String(marker.slot) : revealLabels || hot ? (marker.label ?? "").slice(0, 24) : "";
+			// Identifiers always show: the slot number for a cue, the M badge for a marker. A marker's
+			// own label appears only on hover, or in place of the badge when it has one.
+			const badge = marker.slot !== undefined ? String(marker.slot) : marker.badge ?? "";
+			const label = badge !== "" ? badge : revealLabels || hot ? (marker.label ?? "").slice(0, 24) : "";
 			if (label !== "") {
 				ctx.globalAlpha = 1;
 				ctx.fillStyle = colors.marker;
 				ctx.font = "bold 10px JetBrains Mono, ui-monospace, monospace";
-				ctx.textBaseline = "top";
+				ctx.textBaseline = "bottom";
 				const labelWidth = ctx.measureText(label).width;
-				const lx = Math.min(width - labelWidth - 4, Math.max(4, x + 5));
-				ctx.fillText(label, lx, 6);
+				// Centred under the notch, along the bottom edge of the rail
+				const lx = Math.min(width - labelWidth - 4, Math.max(4, x - labelWidth / 2));
+				ctx.fillText(label, lx, height - 3);
 			}
 			ctx.globalAlpha = 1;
 		});
