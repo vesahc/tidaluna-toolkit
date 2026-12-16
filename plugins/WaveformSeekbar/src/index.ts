@@ -639,6 +639,15 @@ function onKeyDown(event: KeyboardEvent) {
 		backspaceHeld = true;
 		return;
 	}
+	if (backspaceHeld && event.shiftKey && event.key.toLowerCase() === "x") {
+		// Shift+Backspace+X clears every hot cue and marker on the track
+		if (Shortcut.isTyping(event) || Shortcut.isInPopup(event)) return;
+		if (trackId === undefined) return;
+		saveMarks(trackId, emptyMarks());
+		event.preventDefault();
+		event.stopPropagation();
+		return;
+	}
 	if (resolveDigitChord(event, isMac, backspaceHeld) !== "delete") return;
 	if (Shortcut.isTyping(event) || Shortcut.isInPopup(event)) return;
 	const slot = slotForKey(event.key);

@@ -24,13 +24,16 @@ export const Settings = () => {
 							<b>Alt/Option + ← / →</b> — previous / next marker or cue
 						</li>
 						<li>
-							<b>1–9, 0</b> — jump to cue slot 1–10
+							<b>1–9, 0</b> — jump to hot cue 1–10
 						</li>
 						<li>
-							<b>Cmd/Ctrl + digit</b> — set that cue slot at the playhead
+							<b>Cmd/Ctrl + digit</b> — set that hot cue at the playhead
 						</li>
 						<li>
-							<b>Shift+Backspace+digit</b> — clear that cue slot
+							<b>Shift+Backspace+digit</b> — clear that hot cue
+						</li>
+					<li>
+							<b>Shift+Backspace+X</b> — clear all hot cues and markers on the track
 						</li>
 					</ul>
 				}

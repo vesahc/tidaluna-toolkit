@@ -1,7 +1,7 @@
 # Waveform Seekbar (TidaLuna plugin)
 
 Replaces TIDAL's plain seek bar with the track's own loudness shape, and adds **markers**
-and **cue points** per track.
+and **hot cues** per track.
 
 - **Waveform rail** — a 40 px band with a 14 px label strip below it, centred on TIDAL's
   seekbar row: TIDAL's own elapsed/remaining labels stay at the ends of the row and the
@@ -15,10 +15,10 @@ and **cue points** per track.
   waveform (video, decode failure). TIDAL's track line and fill are hidden while the rail
   shows, the playback controls row is lifted just enough to clear the rail, and everything
   is restored when the plugin unloads.
-- **Cue slots** — ten per track, one per number key. Setting a cue never overwrites an
+- **Hot cues** — ten per track, one per number key. Setting a cue never overwrites an
   occupied slot: clear it first (`Shift`+`Backspace`+digit) to move it.
-- **Markers and cues on the rail** — each cue slot and marker draws a faint 1 px hairline
-  through the waveform and a small notch on the top edge. Cue slots show their slot number
+- **Markers and cues on the rail** — each hot cue and marker draws a faint 1 px hairline
+  through the waveform and a small notch on the top edge. Hot cues show their slot number
   in the label strip below the waveform; markers dropped with `M` show a running badge
   `M1`, `M2`, … in time order; a marker's own label shows on hover. The nearest notch
   brightens under the pointer. Right-click a notch (or cue) to remove it.
@@ -29,9 +29,10 @@ and **cue points** per track.
 
 | Keys | Action |
 |---|---|
-| `1`–`9`, `0` (slot 10) | Jump to that slot's cue (no-op when empty) |
+| `1`–`9`, `0` (slot 10) | Jump to that slot's hot cue (no-op when empty) |
 | `Cmd`+digit (macOS) / `Ctrl`+digit (Win/Linux) | Set the slot at the playhead |
-| `Shift`+`Backspace`+digit | Clear that slot |
+| `Shift`+`Backspace`+digit | Clear that hot cue |
+| `Shift`+`Backspace`+`X` | Clear all hot cues and markers on the track |
 | `M` | Add a marker at the playhead |
 | `Alt`+`←` / `Alt`+`→` | Jump to the previous / next marker or cue (wraps around) |
 
