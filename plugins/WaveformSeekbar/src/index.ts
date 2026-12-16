@@ -262,23 +262,28 @@ function restoreStock() {
 }
 
 // Shifting the centre section up keeps the playback buttons clear of the rail, which sits
-// in the space below the seekbar row. Tracked so unload restores TIDAL's own layout.
-let raisedSection: { el: HTMLElement; transform: string; shift: number } | undefined;
+// in the space below the seekbar row. The shift is composed with whatever transform the
+// section already has (TIDAL's or another plugin's) and only written when it changes.
+let raisedSection: { el: HTMLElement; shift: number; suffix: string } | undefined;
 function applySectionShift(section: HTMLElement, shift: number) {
 	if (raisedSection !== undefined && raisedSection.el !== section) restoreSectionShift();
 	const next = Math.max(0, Math.round(shift));
-	if (raisedSection === undefined) {
-		raisedSection = { el: section, transform: section.style.transform, shift: next };
-	} else {
-		raisedSection.shift = next;
-	}
-	// Compose with any transform another plugin put there rather than replacing it
-	const ours = next === 0 ? "" : ` translateY(${-next}px)`;
-	section.style.transform = `${raisedSection.transform}${ours}`.trim();
+	if (raisedSection === undefined) raisedSection = { el: section, shift: 0, suffix: "" };
+	const rs = raisedSection;
+	if (rs.shift === next) return;
+	const current = section.style.transform;
+	// Strip our previous suffix to leave whatever transform TIDAL or another plugin set
+	let external = current;
+	if (rs.suffix !== "" && current.endsWith(rs.suffix)) external = current.slice(0, -rs.suffix.length).trim();
+	rs.suffix = next === 0 ? "" : `translateY(${-next}px)`;
+	rs.shift = next;
+	section.style.transform = [external, rs.suffix].filter((part) => part !== "").join(" ");
 }
 function restoreSectionShift() {
 	if (raisedSection === undefined) return;
-	raisedSection.el.style.transform = raisedSection.transform;
+	const { el, suffix } = raisedSection;
+	const current = el.style.transform;
+	if (suffix !== "" && current.endsWith(suffix)) el.style.transform = current.slice(0, -suffix.length).trim();
 	raisedSection = undefined;
 }
 
