@@ -1,14 +1,14 @@
 {
-	"name": "tidaluna-waveform",
-	"description": "TidaLuna plugin: waveform seekbar with markers and cue points for the TIDAL desktop client",
+	"name": "tidaluna-toolkit",
+	"description": "TidaLuna plugins: waveform seekbar with markers and cue points, and more tools for the TIDAL desktop client",
 	"author": {
 		"name": "vesahc",
 		"url": "https://github.com/vesahc"
 	},
-	"homepage": "https://github.com/vesahc/tidaluna-waveform",
+	"homepage": "https://github.com/vesahc/tidaluna-toolkit",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/vesahc/tidaluna-waveform.git"
+		"url": "https://github.com/vesahc/tidaluna-toolkit.git"
 	},
 	"license": "MIT",
 	"type": "module",
