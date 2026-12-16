@@ -418,14 +418,52 @@ export function keyDisplay(key: string | undefined | null, scale: string | undef
 	return { camelot, musical };
 }
 
-/** Sort weight for a Camelot code (1A..12A before 1B..12B), undefined when unknown. */
-export function camelotOrder(camelot: string | undefined): number | undefined {
-	if (camelot === undefined) return undefined;
-	const match = /^(\d{1,2})([AB])$/i.exec(camelot.trim());
+export interface CamelotKey {
+	n: number;
+	letter: "A" | "B";
+}
+
+/** Parse "8A" / "12b" into wheel number and letter; undefined when invalid. */
+export function parseCamelot(code: string | undefined): CamelotKey | undefined {
+	if (code === undefined) return undefined;
+	const match = /^(\d{1,2})([AB])$/i.exec(code.trim());
 	if (match === null) return undefined;
 	const n = Number(match[1]);
 	if (n < 1 || n > 12) return undefined;
-	return (match[2]!.toUpperCase() === "B" ? 100 : 0) + n;
+	return { n, letter: match[2]!.toUpperCase() as "A" | "B" };
+}
+
+/** Sort weight for a Camelot code (1A..12A before 1B..12B), undefined when unknown. */
+export function camelotOrder(camelot: string | undefined): number | undefined {
+	const key = parseCamelot(camelot);
+	if (key === undefined) return undefined;
+	return (key.letter === "B" ? 100 : 0) + key.n;
+}
+
+/** Harmonic-mix neighbours of a Camelot code: itself, ±1 on the wheel, and the relative major/minor. */
+export function compatibleCamelot(code: string | undefined): string[] {
+	const key = parseCamelot(code);
+	if (key === undefined) return [];
+	const prev = key.n === 1 ? 12 : key.n - 1;
+	const next = key.n === 12 ? 1 : key.n + 1;
+	const other = key.letter === "A" ? "B" : "A";
+	return [`${key.n}${key.letter}`, `${prev}${key.letter}`, `${next}${key.letter}`, `${key.n}${other}`];
+}
+
+/** True when `candidate` falls in a Camelot range like "7A-9A" (wrap-around allowed, letters optional). */
+export function camelotInRange(candidate: string | undefined, spec: string): boolean {
+	const cand = parseCamelot(candidate);
+	if (cand === undefined) return false;
+	const match = /^(\d{1,2})([ab])?\s*-\s*(\d{1,2})([ab])?$/i.exec(spec.trim());
+	if (match === null) return false;
+	const lowN = Number(match[1]);
+	const highN = Number(match[3]);
+	const lowLetter = match[2]?.toUpperCase();
+	const highLetter = match[4]?.toUpperCase();
+	if (lowN < 1 || lowN > 12 || highN < 1 || highN > 12) return false;
+	if (lowLetter !== undefined && cand.letter !== lowLetter) return false;
+	if (highLetter !== undefined && cand.letter !== highLetter) return false;
+	return lowN <= highN ? cand.n >= lowN && cand.n <= highN : cand.n >= lowN || cand.n <= highN;
 }
 
 /** Colour for a Camelot code: a hue per wheel position, B brighter than A. */
@@ -586,7 +624,13 @@ function rowMatchesToken(row: MarkedTrackRow, token: string): boolean {
 					return (row.genre ?? "").toLowerCase().includes(value);
 				case "key":
 				case "camelot":
+					if (value.includes("-")) return camelotInRange(row.camelot, value);
 					return (row.camelot ?? "").toLowerCase() === value || (row.musical ?? "").toLowerCase() === value;
+				case "compat": {
+					const target = parseCamelot(value);
+					if (target === undefined) return false;
+					return compatibleCamelot(`${target.n}${target.letter}`).includes((row.camelot ?? "").toUpperCase());
+				}
 				case "bpm":
 					return bpmMatches(row.bpm, value);
 				case "has":

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addMarker, bpmColor, buildMarkedRows, camelotColor, camelotOrder, defaultSortDirection, emptyMarks, filterMarkedRows, keyDisplay, normalizeTags, parseTags, rowSummary, setSlot, sortMarkedRows } from "./cues.ts";
+import { addMarker, bpmColor, buildMarkedRows, camelotColor, camelotInRange, camelotOrder, compatibleCamelot, defaultSortDirection, emptyMarks, filterMarkedRows, keyDisplay, normalizeTags, parseCamelot, parseTags, rowSummary, setSlot, sortMarkedRows } from "./cues.ts";
 
 test("buildMarkedRows lists only tracks with marks, sorted by title, with sorted chips", () => {
 	let b = setSlot(emptyMarks(), 1, 42);
@@ -187,4 +187,41 @@ test("sort direction flips order; date and mark sorts default to descending", ()
 	assert.deepEqual(sortMarkedRows(rows, "added", "asc").map((r) => r.title), ["A", "B", "C"], "unknown last either way");
 	assert.deepEqual(sortMarkedRows(rows, "title", "desc").map((r) => r.title), ["C", "B", "A"]);
 	assert.deepEqual(sortMarkedRows(rows, "edited").map((r) => r.title), ["A", "B", "C"]);
+});
+
+test("compatibleCamelot finds harmonic neighbours, wrapping 1 and 12", () => {
+	assert.deepEqual(compatibleCamelot("8A"), ["8A", "7A", "9A", "8B"]);
+	assert.deepEqual(compatibleCamelot("1B"), ["1B", "12B", "2B", "1A"]);
+	assert.deepEqual(compatibleCamelot("12a"), ["12A", "11A", "1A", "12B"]);
+	assert.deepEqual(compatibleCamelot("nope"), []);
+	assert.equal(parseCamelot("8A")?.n, 8);
+	assert.equal(parseCamelot("13A"), undefined);
+});
+
+test("camelotInRange supports inclusive and wrap-around ranges with optional letters", () => {
+	assert.equal(camelotInRange("7A", "7A-9A"), true);
+	assert.equal(camelotInRange("8A", "7A-9A"), true);
+	assert.equal(camelotInRange("9A", "7A-9A"), true);
+	assert.equal(camelotInRange("8B", "7A-9A"), false);
+	assert.equal(camelotInRange("10A", "7A-9A"), false);
+	assert.equal(camelotInRange("8B", "7-9"), true, "no letters means either letter");
+	assert.equal(camelotInRange("11A", "11A-2A"), true, "wrap-around");
+	assert.equal(camelotInRange("1A", "11A-2A"), true);
+	assert.equal(camelotInRange("3A", "11A-2A"), false);
+	assert.equal(camelotInRange(undefined, "7A-9A"), false);
+	assert.equal(camelotInRange("8A", "nope"), false);
+});
+
+test("filterMarkedRows supports Camelot ranges and compat:", () => {
+	const rows = buildMarkedRows(
+		{ "1": setSlot(emptyMarks(), 1, 1), "2": setSlot(emptyMarks(), 1, 1), "3": setSlot(emptyMarks(), 1, 1), "4": setSlot(emptyMarks(), 1, 1) },
+		{
+			"1": { title: "A", key: "A", keyScale: "MINOR" }, // 8A
+			"2": { title: "B", key: "C", keyScale: "MAJOR" }, // 8B
+			"3": { title: "C", key: "E", keyScale: "MINOR" }, // 9A
+			"4": { title: "D", key: "D", keyScale: "MINOR" }, // 7A
+		},
+	);
+	assert.deepEqual(filterMarkedRows(rows, "key:7A-8A").map((r) => r.id), ["1", "4"]);
+	assert.deepEqual(filterMarkedRows(rows, "compat:8A").map((r) => r.id), ["1", "2", "3", "4"]); // all four are neighbours of 8A
 });

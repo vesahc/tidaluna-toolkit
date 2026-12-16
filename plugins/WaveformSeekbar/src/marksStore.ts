@@ -6,6 +6,7 @@ import { ReactiveStore } from "@luna/core";
 
 import type { TrackMarks } from "./cues";
 import type { TrackMeta } from "./cues";
+import type { SavedView } from "./views";
 
 export interface MarksStore {
 	tracks: Record<string, TrackMarks>;
@@ -13,11 +14,16 @@ export interface MarksStore {
 export interface MetaStore {
 	tracks: Record<string, TrackMeta>;
 }
+export interface ViewsStore {
+	views: SavedView[];
+}
 
 // Separate stores so writing a 600-byte peak array doesn't rewrite every track's marks.
 export const marksStore = await ReactiveStore.getPluginStorage<MarksStore>("WaveformSeekbar.marks", { tracks: {} });
 // Title/artist/duration cached at save time so the marked-tracks list loads without fetching each track.
 export const metaStore = await ReactiveStore.getPluginStorage<MetaStore>("WaveformSeekbar.meta", { tracks: {} });
+// Saved dynamic views: named filter + sort for the Marked tracks page.
+export const viewsStore = await ReactiveStore.getPluginStorage<ViewsStore>("WaveformSeekbar.views", { views: [] });
 
 const listeners = new Set<() => void>();
 

@@ -19,7 +19,9 @@ import {
 	type TrackMeta,
 } from "./cues";
 import { fetchTrackGenresV2 } from "./genres";
-import { marksStore, metaStore, notifyMarksChanged, subscribeMarks } from "./marksStore";
+import { marksStore, metaStore, notifyMarksChanged, subscribeMarks, viewsStore } from "./marksStore";
+import { PlaylistDialog } from "./PlaylistDialog";
+import { addView, isPinned, newViewId, normalizeViews, pinTrack, removeView, viewName, type SavedView } from "./views";
 
 export interface MarkedTracksProps {
 	/** Play a track, optionally jumping to `time` (seconds) once it starts. */
@@ -70,7 +72,7 @@ const styles = {
 		borderBottom: `1px solid ${border}`,
 	} as React.CSSProperties,
 	rowTop: { display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16 } as React.CSSProperties,
-	main: { minWidth: 0, display: "flex", flexDirection: "column", gap: 3 } as React.CSSProperties,
+	main: { minWidth: 0, flex: "1 1 auto", display: "flex", flexDirection: "column", gap: 3 } as React.CSSProperties,
 	headline: { display: "flex", alignItems: "baseline", gap: "3px 10px", flexWrap: "wrap", minWidth: 0 } as React.CSSProperties,
 	trackTitle: { opacity: 0.82, fontSize: 13 } as React.CSSProperties,
 	genre: {
@@ -147,6 +149,72 @@ const styles = {
 	} as React.CSSProperties,
 	duration: { fontFamily: mono, fontSize: 12, opacity: 0.6, minWidth: 40, textAlign: "right", flex: "0 0 auto" } as React.CSSProperties,
 	empty: { opacity: 0.7, padding: "16px 4px" } as React.CSSProperties,
+	check: { margin: "3px 0 0", accentColor: accent, cursor: "pointer", flex: "0 0 auto" } as React.CSSProperties,
+	viewsBar: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" } as React.CSSProperties,
+	viewsLabel: { fontSize: 11, opacity: 0.55, textTransform: "uppercase", letterSpacing: 0.5, marginRight: 2 } as React.CSSProperties,
+	viewChip: {
+		display: "inline-flex",
+		alignItems: "center",
+		border: `1px solid ${border}`,
+		borderRadius: 999,
+		background: "rgba(128, 128, 128, 0.10)",
+		overflow: "hidden",
+	} as React.CSSProperties,
+	viewChipActive: { borderColor: accent, background: "rgba(49, 216, 255, 0.12)" } as React.CSSProperties,
+	viewChipButton: {
+		background: "none",
+		border: "none",
+		padding: "3px 5px 3px 10px",
+		color: "inherit",
+		font: "inherit",
+		fontSize: 12,
+		cursor: "pointer",
+		whiteSpace: "nowrap",
+	} as React.CSSProperties,
+	viewChipRemove: {
+		background: "none",
+		border: "none",
+		padding: "3px 8px 3px 2px",
+		color: "inherit",
+		opacity: 0.55,
+		cursor: "pointer",
+		font: "inherit",
+		fontSize: 12,
+		lineHeight: 1,
+	} as React.CSSProperties,
+	viewInput: { ...controlStyle, fontSize: 12, padding: "3px 7px", width: 150 } as React.CSSProperties,
+	viewButton: {
+		background: "none",
+		border: `1px dashed ${border}`,
+		borderRadius: 999,
+		padding: "3px 10px",
+		color: "inherit",
+		opacity: 0.7,
+		cursor: "pointer",
+		font: "inherit",
+		fontSize: 12,
+	} as React.CSSProperties,
+	pinnedBadge: {
+		display: "inline-block",
+		fontSize: 10,
+		padding: "0 5px",
+		borderRadius: 999,
+		border: "1px solid rgba(255, 209, 102, 0.55)",
+		color: "#ffd166",
+		opacity: 0.9,
+		alignSelf: "center",
+	} as React.CSSProperties,
+	selectionBar: {
+		display: "flex",
+		alignItems: "center",
+		gap: 8,
+		padding: "6px 10px",
+		border: `1px solid ${accent}`,
+		borderRadius: 8,
+		background: "rgba(49, 216, 255, 0.08)",
+		fontSize: 12,
+	} as React.CSSProperties,
+	barButton: { ...controlStyle, fontSize: 12, padding: "3px 8px", cursor: "pointer" } as React.CSSProperties,
 	menu: {
 		position: "fixed",
 		zIndex: 2147483002,
@@ -243,7 +311,12 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 	const [sortDir, setSortDir] = React.useState<SortDirection>(() => defaultSortDirection("title"));
 	// Clearance for the footer player (plugins can grow it taller); keeps the last row reachable
 	const [footerPad, setFooterPad] = React.useState(0);
-	const [menu, setMenu] = React.useState<{ x: number; y: number; row: MarkedTrackRow } | undefined>(undefined);
+	const [menu, setMenu] = React.useState<{ x: number; y: number; row: MarkedTrackRow; submenu?: boolean } | undefined>(undefined);
+	const [selected, setSelected] = React.useState<Set<string>>(() => new Set());
+	const [activeView, setActiveView] = React.useState<string | undefined>(undefined);
+	const [namingView, setNamingView] = React.useState(false);
+	const [viewDraft, setViewDraft] = React.useState("");
+	const [playlistIds, setPlaylistIds] = React.useState<string[] | undefined>(undefined);
 	React.useEffect(() => subscribeMarks(() => setTick((tick) => tick + 1)), []);
 	React.useEffect(() => {
 		const update = () => {
@@ -280,7 +353,15 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 	}, [menu]);
 
 	const allRows = buildMarkedRows(marksStore.tracks, metaStore.tracks);
-	const rows = sortMarkedRows(filterMarkedRows(allRows, query), sort, sortDir);
+	const views = normalizeViews(viewsStore.views);
+	const activeViewObj = activeView === undefined ? undefined : views.find((view) => view.id === activeView);
+	const pinnedIds = new Set(activeViewObj?.pinned ?? []);
+	let visibleRows = filterMarkedRows(allRows, query);
+	if (pinnedIds.size > 0) {
+		const shown = new Set(visibleRows.map((row) => row.id));
+		for (const row of allRows) if (pinnedIds.has(row.id) && !shown.has(row.id)) visibleRows = [...visibleRows, row];
+	}
+	const rows = sortMarkedRows(visibleRows, sort, sortDir);
 
 	// Tracks marked before metadata caching existed (or whose key/BPM/genre lookup never ran) resolve lazily
 	const missing = allRows
@@ -330,6 +411,34 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 		notifyMarksChanged();
 	};
 
+	const applyView = (view: SavedView) => {
+		setQuery(view.query);
+		setSort(view.sort);
+		setSortDir(view.direction);
+		setActiveView(view.id);
+	};
+	const saveCurrentView = () => {
+		const view: SavedView = { id: newViewId(views), name: viewName(viewDraft, query), query, sort, direction: sortDir };
+		viewsStore.views = addView(views, view);
+		setActiveView(view.id);
+		setNamingView(false);
+		setViewDraft("");
+		notifyMarksChanged();
+	};
+	const deleteView = (id: string) => {
+		viewsStore.views = removeView(views, id);
+		if (activeView === id) setActiveView(undefined);
+		notifyMarksChanged();
+	};
+	const toggleSelected = (id: string) => {
+		setSelected((prev) => {
+			const next = new Set(prev);
+			if (next.has(id)) next.delete(id);
+			else next.add(id);
+			return next;
+		});
+	};
+
 	return (
 		<div style={{ ...styles.root, paddingBottom: footerPad }} data-marked-tracks-root>
 			<div style={styles.header}>
@@ -340,6 +449,15 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 					</span>
 				</div>
 				<div style={styles.controls}>
+					<button
+						type="button"
+						style={{ ...styles.refresh, opacity: rows.length === 0 ? 0.5 : 0.85 }}
+						disabled={rows.length === 0}
+						title={`Create a TIDAL playlist from the ${rows.length} track${rows.length === 1 ? "" : "s"} currently shown`}
+						onClick={() => setPlaylistIds(rows.map((row) => row.id))}
+					>
+						Playlist from view…
+					</button>
 					<button
 						type="button"
 						style={{ ...styles.refresh, opacity: pendingMeta ? 0.5 : 0.85 }}
@@ -357,6 +475,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 							const next = event.target.value as MarkedSort;
 							setSort(next);
 							setSortDir(defaultSortDirection(next));
+							setActiveView(undefined);
 						}}
 					>
 						{MARKED_SORTS.map((option) => (
@@ -370,21 +489,110 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 						style={styles.sortDir}
 						aria-label={sortDir === "desc" ? "Sorted descending — switch to ascending" : "Sorted ascending — switch to descending"}
 						title={sortDir === "desc" ? "Descending (click for ascending)" : "Ascending (click for descending)"}
-						onClick={() => setSortDir((direction) => (direction === "asc" ? "desc" : "asc"))}
+						onClick={() => {
+							setSortDir((direction) => (direction === "asc" ? "desc" : "asc"));
+							setActiveView(undefined);
+						}}
 					>
 						{sortDir === "desc" ? "↓" : "↑"}
 					</button>
 					<input
 						type="search"
 						value={query}
-						placeholder="Filter: text, tag:, genre:, key:, bpm:, has:cues"
+						placeholder="Filter: text, tag:, genre:, key:, bpm:, compat:"
 						aria-label="Filter marked tracks"
-						title={"Filter tokens: tag:drums, genre:funk, key:8A, bpm:85-110, has:cues, has:markers, added:2026-12, published:2019, plus free text"}
-						onChange={(event) => setQuery(event.target.value)}
+						title={"Filter tokens: tag:drums, genre:funk, key:8A, key:7A-9A (Camelot range), compat:8A (harmonic neighbours), bpm:85-110, has:cues, has:markers, added:2026-12, published:2019, plus free text"}
+						onChange={(event) => {
+							setQuery(event.target.value);
+							setActiveView(undefined);
+						}}
 						style={styles.filter}
 					/>
 				</div>
 			</div>
+			<div style={styles.viewsBar} data-marked-views>
+				<span style={styles.viewsLabel}>Views</span>
+				{views.map((view) => {
+					const active = view.id === activeView;
+					return (
+						<span key={view.id} style={{ ...styles.viewChip, ...(active ? styles.viewChipActive : {}) }}>
+							<button
+								type="button"
+								style={styles.viewChipButton}
+								title={`Filter: ${view.query === "" ? "(none)" : view.query} · sort ${view.sort} ${view.direction}${view.pinned !== undefined ? ` · ${view.pinned.length} pinned` : ""}`}
+								onClick={() => applyView(view)}
+							>
+								{view.name}
+							</button>
+							<button type="button" style={styles.viewChipRemove} title={`Delete view "${view.name}"`} onClick={() => deleteView(view.id)}>
+								×
+							</button>
+						</span>
+					);
+				})}
+				{namingView ? (
+					<>
+						<input
+							type="text"
+							autoFocus
+							value={viewDraft}
+							placeholder="View name"
+							aria-label="View name"
+							style={styles.viewInput}
+							onChange={(event) => setViewDraft(event.target.value)}
+							onKeyDown={(event) => {
+								event.stopPropagation();
+								if (event.key === "Enter") {
+									event.preventDefault();
+									saveCurrentView();
+								} else if (event.key === "Escape") {
+									event.preventDefault();
+									setNamingView(false);
+									setViewDraft("");
+								}
+							}}
+						/>
+						<button type="button" style={styles.viewButton} onClick={saveCurrentView}>
+							Save
+						</button>
+						<button
+							type="button"
+							style={styles.viewButton}
+							onClick={() => {
+								setNamingView(false);
+								setViewDraft("");
+							}}
+						>
+							Cancel
+						</button>
+					</>
+				) : (
+					<button
+						type="button"
+						style={styles.viewButton}
+						title="Save the current filter and sort as a named view"
+						onClick={() => {
+							setViewDraft(viewName("", query));
+							setNamingView(true);
+						}}
+					>
+						+ Save current view
+					</button>
+				)}
+			</div>
+			{selected.size > 0 && (
+				<div style={styles.selectionBar} data-marked-selection>
+					<span>
+						<b>{selected.size}</b> selected
+					</span>
+					<button type="button" style={styles.barButton} onClick={() => setPlaylistIds(Array.from(selected))}>
+						Playlist from selection…
+					</button>
+					<button type="button" style={styles.barButton} onClick={() => setSelected(new Set())}>
+						Clear selection
+					</button>
+				</div>
+			)}
 			<datalist id={TAG_POOL_ID}>
 				{tagPool.map((tag) => (
 					<option key={tag} value={tag} />
@@ -402,6 +610,9 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 						<MarkedTrackItem
 							key={row.id}
 							row={row}
+							selected={selected.has(row.id)}
+							pinned={pinnedIds.has(row.id)}
+							onToggleSelect={() => toggleSelected(row.id)}
 							onPlay={onPlay}
 							onSetTags={onSetTags}
 							onContextMenu={(event) => {
@@ -429,6 +640,80 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 					>
 						Play
 					</button>
+					<button
+						type="button"
+						role="menuitem"
+						style={styles.menuItem}
+						onClick={() => {
+							setPlaylistIds([menu.row.id]);
+							setMenu(undefined);
+						}}
+					>
+						Add to playlist…
+					</button>
+					{menu.row.camelot !== undefined && (
+						<button
+							type="button"
+							role="menuitem"
+							style={styles.menuItem}
+							onClick={() => {
+								setQuery(`compat:${menu.row.camelot}`);
+								setSort("key");
+								setSortDir("asc");
+								setActiveView(undefined);
+								setMenu(undefined);
+							}}
+						>
+							Find compatible keys ({menu.row.camelot})
+						</button>
+					)}
+					<div
+						style={{ position: "relative" }}
+						onMouseEnter={() => setMenu((prev) => (prev === undefined ? prev : { ...prev, submenu: true }))}
+						onMouseLeave={() => setMenu((prev) => (prev === undefined ? prev : { ...prev, submenu: false }))}
+					>
+						<button
+							type="button"
+							role="menuitem"
+							style={{ ...styles.menuItem, width: "100%", opacity: views.length === 0 ? 0.45 : 1 }}
+							disabled={views.length === 0}
+							title={views.length === 0 ? "Save a view first" : "Pin or unpin this track in a saved view"}
+							onClick={() => setMenu((prev) => (prev === undefined ? prev : { ...prev, submenu: !prev.submenu }))}
+						>
+							Add to view ▸
+						</button>
+						{menu.submenu === true && views.length > 0 && (
+							<div
+								style={{
+									...styles.menu,
+									position: "absolute",
+									...(menu.x > window.innerWidth - 420 ? { right: "100%", left: "auto", marginRight: 2 } : { left: "100%", right: "auto", marginLeft: 2 }),
+									top: -4,
+								}}
+								role="menu"
+							>
+								{views.map((view) => {
+									const pinned = isPinned(view, menu.row.id);
+									return (
+										<button
+											key={`pin-${view.id}`}
+											type="button"
+											role="menuitem"
+											style={styles.menuItem}
+											onClick={() => {
+												viewsStore.views = pinTrack(views, view.id, menu.row.id, !pinned);
+												notifyMarksChanged();
+												setMenu(undefined);
+											}}
+										>
+											{pinned ? "✓ " : "　"}
+											{view.name}
+										</button>
+									);
+								})}
+							</div>
+						)}
+					</div>
 					{menu.row.chips.some((chip) => chip.kind === "slot") && (
 						<button
 							type="button"
@@ -468,18 +753,22 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 					</button>
 				</div>
 			)}
+			{playlistIds !== undefined && <PlaylistDialog ids={playlistIds} onClose={() => setPlaylistIds(undefined)} />}
 		</div>
 	);
 };
 
 interface MarkedTrackItemProps {
 	row: MarkedTrackRow;
+	selected: boolean;
+	pinned: boolean;
+	onToggleSelect: () => void;
 	onPlay: MarkedTracksProps["onPlay"];
 	onSetTags: MarkedTracksProps["onSetTags"];
 	onContextMenu: (event: React.MouseEvent) => void;
 }
 
-const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, onPlay, onSetTags, onContextMenu }) => {
+const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, pinned, onToggleSelect, onPlay, onSetTags, onContextMenu }) => {
 	const [editingTags, setEditingTags] = React.useState(false);
 	const [tagInput, setTagInput] = React.useState("");
 	const headline = headlineParts(row);
@@ -517,6 +806,11 @@ const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, onPlay, onSetTag
 						{headline.bpm !== undefined && (
 							<span style={{ color: headline.bpmColorValue, fontWeight: 600, fontSize: 12 }} title="Tempo">
 								{headline.bpm}
+							</span>
+						)}
+						{pinned && (
+							<span style={styles.pinnedBadge} title="Pinned into this view — shows even when it doesn't match the view's filter">
+								pinned
 							</span>
 						)}
 					</div>
@@ -566,6 +860,14 @@ const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, onPlay, onSetTag
 					</div>
 				</div>
 				<span style={styles.duration}>{row.duration > 0 ? formatTime(row.duration) : ""}</span>
+				<input
+					type="checkbox"
+					checked={selected}
+					onChange={onToggleSelect}
+					style={styles.check}
+					title="Select for a playlist"
+					aria-label={`Select ${row.artist} — ${row.title}`}
+				/>
 			</div>
 			{cueChips.length > 0 && (
 				<div style={styles.chipGroups} data-marked-cues>
