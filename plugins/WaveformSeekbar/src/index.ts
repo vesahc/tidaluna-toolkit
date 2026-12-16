@@ -639,12 +639,14 @@ function onKeyDown(event: KeyboardEvent) {
 		backspaceHeld = true;
 		return;
 	}
-	if (backspaceHeld && event.shiftKey && (event.key.toLowerCase() === "x" || event.key.toLowerCase() === "m")) {
-		// Shift+Backspace+M clears every marker on the track; Shift+Backspace+X clears markers and hot cues
+	if (backspaceHeld && event.shiftKey && "mxc".includes(event.key.toLowerCase())) {
+		// Shift+Backspace+M clears markers, +C clears all hot cues, +X clears both
 		if (Shortcut.isTyping(event) || Shortcut.isInPopup(event)) return;
 		if (trackId === undefined) return;
 		const marks = marksFor(trackId);
-		saveMarks(trackId, event.key.toLowerCase() === "m" ? { slots: [...marks.slots], markers: [] } : emptyMarks());
+		const key = event.key.toLowerCase();
+		const cleared = key === "m" ? { slots: [...marks.slots], markers: [] } : key === "c" ? { slots: emptyMarks().slots, markers: [...marks.markers] } : emptyMarks();
+		saveMarks(trackId, cleared);
 		event.preventDefault();
 		event.stopPropagation();
 		return;

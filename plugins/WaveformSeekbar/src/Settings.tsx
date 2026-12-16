@@ -21,7 +21,7 @@ export const Settings = () => {
 							<b>M</b> — add a marker at the playhead
 						</li>
 						<li>
-							<b>Alt/Option + ← / →</b> — previous / next marker or cue
+							<b>Alt/Option + ← / →</b> — previous / next marker or hot cue
 						</li>
 						<li>
 							<b>1–9, 0</b> — jump to hot cue 1–10
@@ -32,7 +32,13 @@ export const Settings = () => {
 						<li>
 							<b>Shift+Backspace+digit</b> — clear that hot cue
 						</li>
-					<li>
+						<li>
+							<b>Shift+Backspace+M</b> — clear all markers on the track
+						</li>
+						<li>
+							<b>Shift+Backspace+C</b> — clear all hot cues on the track
+						</li>
+						<li>
 							<b>Shift+Backspace+X</b> — clear all hot cues and markers on the track
 						</li>
 					</ul>
