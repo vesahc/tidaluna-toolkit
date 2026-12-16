@@ -3,21 +3,23 @@
 Replaces TIDAL's plain seek bar with the track's own loudness shape, and adds **markers**
 and **cue points** per track.
 
-- **Waveform rail** — a 40 px band over TIDAL's seek bar, spanning the bar's width, drawn
-  above the bar so the playback buttons are untouched. Bars are 2 px with 1 px gaps,
-  mirrored about the centre, and coloured by the track's loudness at that point in
-  TidaLuna greens: deep teal where it is quiet through to bright lime at the peaks,
-  brightening as it gets louder; unplayed bars carry the same hue muted. The loudness is
-  read from a LOW-quality copy of the track in the background and cached per track ID, so
-  second plays are instant. Falls back to a hairline when a track has no waveform (video,
-  decode failure).
+- **Waveform rail** — a 40 px band over TIDAL's seek bar (plus a 14 px label strip below
+  it), spanning the bar's width, drawn above the bar so the playback buttons are untouched.
+  Bars are 1 px with 1 px gaps, mirrored about the centre; the loudness shape is 1200 RMS
+  buckets (~0.2 s each) so drum hits show. Colour is anchored on TidaLuna's accent
+  `#31d8ff`: quiet bars are light pastel cyan, loud bars deep saturated teal-cyan (lighter
+  for low power, darker for high power, as in DJ displays); unplayed bars use the same
+  colour at 45% alpha so playback visibly fills the rail in. The loudness is read from a
+  LOW-quality copy of the track in the background and cached per track ID, so second plays
+  are instant. Falls back to a hairline when a track has no waveform (video, decode
+  failure).
 - **Cue slots** — ten per track, one per number key. Setting a cue never overwrites an
   occupied slot: clear it first (`Shift`+`Backspace`+digit) to move it.
 - **Markers and cues on the rail** — each cue slot and marker draws a faint 1 px hairline
-  through the waveform and a small notch on the top edge. Cue slots always show their slot
-  number beside the notch; markers dropped with `M` show a running badge `M1`, `M2`, … in
-  time order; a marker's own label shows on hover. The nearest notch brightens under the
-  pointer. Right-click a notch (or cue) to remove it.
+  through the waveform and a small notch on the top edge. Cue slots show their slot number
+  in the label strip below the waveform; markers dropped with `M` show a running badge
+  `M1`, `M2`, … in time order; a marker's own label shows on hover. The nearest notch
+  brightens under the pointer. Right-click a notch (or cue) to remove it.
 - **Click/drag to seek** — drag across the rail (or the gaps between controls) to scrubs
   the fill and fires a single `PlayState.seek` on release.
 
@@ -46,7 +48,7 @@ Two entries in Luna's plugin storage (`@luna/pluginStorage` IndexedDB), keyed by
 track ID:
 
 - `WaveformSeekbar.marks` — `{ tracks: { [trackId]: { slots: (number|null)[10], markers: { time, label? }[] } } }`
-- `WaveformSeekbar.peaks` — `{ tracks: { [trackId]: <base64 of 600 quantised buckets> } }` (LRU-capped at 3000 tracks)
+- `WaveformSeekbar.peaks.v2` — `{ tracks: { [trackId]: <base64 of 1200 quantised buckets> } }` (LRU-capped at 3000 tracks)
 
 Cues and markers live only on this machine/profile; they survive TIDAL updates and
 plugin reinstalls, not clearing TIDAL's site data. Export/import is on the roadmap.
