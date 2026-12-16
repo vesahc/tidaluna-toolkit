@@ -17,6 +17,7 @@ import {
 	type TrackChip,
 	type TrackMeta,
 } from "./cues";
+import { fetchTrackGenresV2 } from "./genres";
 import { marksStore, metaStore, notifyMarksChanged, subscribeMarks } from "./marksStore";
 
 export interface MarkedTracksProps {
@@ -191,7 +192,9 @@ async function metaFromItem(item: MediaItem): Promise<TrackMeta> {
 	const published = (typeof tidal?.releaseDate === "string" && tidal.releaseDate !== "" ? tidal.releaseDate : typeof tidal?.streamStartDate === "string" ? tidal.streamStartDate : "").slice(0, 10);
 	if (/^\d{4}-\d{2}-\d{2}$/.test(published)) meta.publishedAt = published;
 	let genre = typeof tidal?.album?.genre === "string" ? tidal.album.genre.trim() : "";
-	if (genre === "") {
+	const v2Genres = await fetchTrackGenresV2(String(item.id));
+	if (v2Genres.length > 0) genre = v2Genres.join(", ");
+	else if (genre === "") {
 		const album = await item.album().catch(() => undefined);
 		genre = album?.genre?.trim() ?? "";
 	}
@@ -470,9 +473,9 @@ const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, onPlay, onSetTag
 			<div style={styles.rowTop}>
 				<div style={styles.main}>
 					<button type="button" style={styles.name} title={`Play ${row.title}`} onClick={() => onPlay(row.id)}>
-						{row.title}
+						{row.artist !== "" ? row.artist : "Unknown artist"}
 					</button>
-					<span style={styles.artist}>{row.artist !== "" ? row.artist : "Unknown artist"}</span>
+					<span style={styles.artist}>{row.title}</span>
 					<span style={styles.meta}>{meta}</span>
 					<div style={styles.tags}>
 						{row.tags.map((tag) => (

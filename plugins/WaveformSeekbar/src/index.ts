@@ -26,6 +26,7 @@ import {
 	type TrackMeta,
 } from "./cues";
 import { peaksFromAudio } from "./decode";
+import { fetchTrackGenresV2 } from "./genres";
 import { resolveDigitChord } from "./keys";
 import { marksStore, metaStore, notifyMarksChanged } from "./marksStore";
 import { MarkedTracks } from "./MarkedTracks";
@@ -208,9 +209,14 @@ async function enrichMeta(id: string, item: MediaItem | undefined) {
 				if (prev.publishedAt === undefined && refreshed.publishedAt !== undefined) patch.publishedAt = refreshed.publishedAt;
 			}
 			if (prev.genre === undefined) {
-				const album = await item.album().catch(() => undefined);
-				const genre = album?.genre?.trim();
-				if (genre !== undefined && genre !== "") patch.genre = genre;
+				// Prefer TIDAL v2's curated genres list; fall back to the v1 album's single genre
+				const v2 = await fetchTrackGenresV2(id);
+				if (v2.length > 0) patch.genre = v2.join(", ");
+				else {
+					const album = await item.album().catch(() => undefined);
+					const genre = album?.genre?.trim();
+					if (genre !== undefined && genre !== "") patch.genre = genre;
+				}
 			}
 			if (Object.keys(patch).length > 0) metaStore.tracks[id] = { ...metaStore.tracks[id], ...patch };
 		}
