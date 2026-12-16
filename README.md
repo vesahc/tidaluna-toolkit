@@ -3,18 +3,20 @@
 Replaces TIDAL's plain seek bar with the track's own loudness shape, and adds **markers**
 and **cue points** per track.
 
-- **Waveform rail** — a backdrop across the centre controls cluster (seek bar and playback
-  buttons), drawn behind TIDAL's controls so they stay clickable. Bars are 2 px with 1 px
-  gaps, mirrored about the centre, and coloured by the track's loudness at that point:
-  played bars run cyan → violet → hot magenta and brighten as they get louder, unplayed
-  bars carry the same hue muted. The loudness is read from a LOW-quality copy of the track
-  in the background and cached per track ID, so second plays are instant. Falls back to a
-  hairline when a track has no waveform (video, decode failure).
+- **Waveform rail** — a 40 px band over TIDAL's seek bar, spanning the bar's width, drawn
+  above the bar so the playback buttons are untouched. Bars are 2 px with 1 px gaps,
+  mirrored about the centre, and coloured by the track's loudness at that point in
+  TidaLuna greens: deep teal where it is quiet through to bright lime at the peaks,
+  brightening as it gets louder; unplayed bars carry the same hue muted. The loudness is
+  read from a LOW-quality copy of the track in the background and cached per track ID, so
+  second plays are instant. Falls back to a hairline when a track has no waveform (video,
+  decode failure).
 - **Cue slots** — ten per track, one per number key. Setting a cue never overwrites an
   occupied slot: clear it first (`Shift`+`Backspace`+digit) to move it.
-- **Markers and cues on the rail** — each cue slot and labelled marker draws a faint 1 px
-  hairline through the waveform and a small notch on the top edge; slot numbers are always
-  drawn beside the notch, marker labels on hover. The nearest notch brightens under the
+- **Markers and cues on the rail** — each cue slot and marker draws a faint 1 px hairline
+  through the waveform and a small notch on the top edge. Cue slots always show their slot
+  number beside the notch; markers dropped with `M` show a running badge `M1`, `M2`, … in
+  time order; a marker's own label shows on hover. The nearest notch brightens under the
   pointer. Right-click a notch (or cue) to remove it.
 - **Click/drag to seek** — drag across the rail (or the gaps between controls) to scrubs
   the fill and fires a single `PlayState.seek` on release.
@@ -69,9 +71,9 @@ anything; `pnpm typecheck` needs the devDependencies.
 
 - **Scaffold**: the pure modules (peaks, cues, keys, rail geometry, power colours) are
   covered by tests; the TIDAL-side layout is verified in the client but the DOM anchors
-  are still TIDAL internal ids: `#footerPlayer`, `#progressBar`, and the widest ancestor
-  of `#progressBar` narrower than the footer (`controlsHost()`). If a TIDAL update moves
-  them, only that function needs touching.
+  are still TIDAL internal ids: `#footerPlayer` and `#progressBar` (plus its wider parent
+  when the element is just the fill, in `trackRect()`). If a TIDAL update moves them,
+  only that function needs touching.
 - **No ffmpeg dependency**: the native side only fetches decrypted stream bytes
   (`fetchMediaItemStream` on a `LOW` `PlaybackInfo`); decoding to 8 kHz mono happens in
   the renderer with `OfflineAudioContext`.
