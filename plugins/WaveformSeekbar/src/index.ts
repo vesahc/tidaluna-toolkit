@@ -300,7 +300,9 @@ function layoutRail(): boolean {
 	canvas.style.left = `${rect.left}px`;
 	canvas.style.width = `${rect.width}px`;
 	canvas.style.height = `${RAIL_HEIGHT + LABEL_BAND}px`;
-	canvas.style.top = `${rect.top + rect.height / 2 - RAIL_HEIGHT / 2}px`;
+	// Sit the rail above the seekbar row, growing up into the empty space over the playback
+	// buttons, so the waveform + label strip ends just above the buttons instead of covering them
+	canvas.style.top = `${rect.bottom + 2 - (RAIL_HEIGHT + LABEL_BAND)}px`;
 	const dpr = Math.max(1, window.devicePixelRatio || 1);
 	const pw = Math.round(rect.width * dpr);
 	const ph = Math.round((RAIL_HEIGHT + LABEL_BAND) * dpr);

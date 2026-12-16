@@ -46,9 +46,11 @@ export interface MarkerGlyph {
 export interface RailColors {
 	marker: string;
 	text: string;
+	/** Backing plate behind the waveform so the bars stay readable over TIDAL's dynamic footer. */
+	plate?: string;
 }
 
-export const DEFAULT_COLORS: RailColors = { marker: "#ffd166", text: "#ffffff" };
+export const DEFAULT_COLORS: RailColors = { marker: "#ffd166", text: "#ffffff", plate: "rgba(8, 12, 18, 0.58)" };
 
 /**
  * Bar colour for a loudness level 0..1, anchored on TidaLuna's own accent #31d8ff
@@ -140,6 +142,14 @@ export function paintRail(ctx: CanvasRenderingContext2D, options: PaintOptions):
 	const midY = Math.round(waveH / 2);
 
 	ctx.clearRect(0, 0, width, height);
+
+	// A soft dark plate behind everything: the footer background is album art and gradients,
+	// so the bars need a consistent floor to read against
+	ctx.fillStyle = colors.plate ?? DEFAULT_COLORS.plate!;
+	ctx.beginPath();
+	if (typeof ctx.roundRect === "function") ctx.roundRect(0, 0, width, height, 6);
+	else ctx.rect(0, 0, width, height);
+	ctx.fill();
 
 	if (columns === undefined || columns.length === 0) {
 		// Plain hairline fallback: no waveform (decode failed, video, or not read yet).
