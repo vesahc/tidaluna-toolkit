@@ -50,7 +50,7 @@ export interface RailColors {
 	plate?: string;
 }
 
-export const DEFAULT_COLORS: RailColors = { marker: "#ffd166", text: "#ffffff", plate: "rgba(8, 12, 18, 0.58)" };
+export const DEFAULT_COLORS: RailColors = { marker: "#ffd166", text: "#ffffff", plate: "rgba(8, 12, 18, 0.25)" };
 
 /**
  * Bar colour for a loudness level 0..1, anchored on TidaLuna's own accent #31d8ff
@@ -132,11 +132,15 @@ export interface PaintOptions {
 	revealLabels?: boolean;
 	/** Height of the strip below the waveform reserved for numbers/labels (default 0). */
 	labelBand?: number;
+	/** Elapsed time shown at the left of the label band, e.g. "1:23". */
+	elapsed?: string;
+	/** Remaining time shown at the right of the label band, e.g. "-3:18". */
+	remaining?: string;
 }
 
 /** Paint the rail. Cheap enough to call per frame: bars are plain fillRects. */
 export function paintRail(ctx: CanvasRenderingContext2D, options: PaintOptions): void {
-	const { width, height, columns, playedFrac, markers, hoverFrac = null, hoverMarker, revealLabels = false, labelBand = 0 } = options;
+	const { width, height, columns, playedFrac, markers, hoverFrac = null, hoverMarker, revealLabels = false, labelBand = 0, elapsed, remaining } = options;
 	const colors = { ...DEFAULT_COLORS, ...options.colors };
 	const waveH = Math.max(1, height - labelBand);
 	const midY = Math.round(waveH / 2);
@@ -196,8 +200,9 @@ export function paintRail(ctx: CanvasRenderingContext2D, options: PaintOptions):
 				ctx.font = "bold 10px JetBrains Mono, ui-monospace, monospace";
 				ctx.textBaseline = "bottom";
 				const labelWidth = ctx.measureText(label).width;
-				// Centred under the notch, along the bottom of the label band
-				const lx = Math.min(width - labelWidth - 4, Math.max(4, x - labelWidth / 2));
+				// Centred under the notch, along the bottom of the label band, kept clear of the times
+				const margin = elapsed !== undefined || remaining !== undefined ? 40 : 4;
+				const lx = Math.min(width - labelWidth - margin, Math.max(margin, x - labelWidth / 2));
 				ctx.fillText(label, lx, height - 2);
 			}
 			ctx.globalAlpha = 1;
@@ -216,5 +221,19 @@ export function paintRail(ctx: CanvasRenderingContext2D, options: PaintOptions):
 	if (playedFrac > 0 && playedFrac < 1) {
 		ctx.fillStyle = colors.text;
 		ctx.fillRect(Math.round(width * playedFrac), 0, 1, waveH);
+	}
+
+	// Elapsed and remaining times, at the ends of the label band
+	if (labelBand > 0 && (elapsed !== undefined || remaining !== undefined)) {
+		ctx.font = "10px JetBrains Mono, ui-monospace, monospace";
+		ctx.textBaseline = "bottom";
+		ctx.globalAlpha = 0.85;
+		ctx.fillStyle = colors.text;
+		if (elapsed !== undefined) ctx.fillText(elapsed, 4, height - 2);
+		if (remaining !== undefined) {
+			const w = ctx.measureText(remaining).width;
+			ctx.fillText(remaining, width - w - 4, height - 2);
+		}
+		ctx.globalAlpha = 1;
 	}
 }
