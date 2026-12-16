@@ -16,11 +16,23 @@ export const Settings = () => {
 			<LunaSwitchSetting
 				title="Cue and marker hotkeys"
 				desc={
-					<>
-						M add marker · Alt/Option+←/→ prev/next · 1–0 jump to cue · Cmd/Ctrl+digit set cue · Shift+Backspace+digit clear.
-						<br />
-						Rebindable in Luna Settings; the delete chord is fixed.
-					</>
+					<ul style={{ margin: "4px 0", paddingLeft: 0, listStyle: "none" }}>
+						<li>
+							<b>M</b> — add a marker at the playhead
+						</li>
+						<li>
+							<b>Alt/Option + ← / →</b> — previous / next marker or cue
+						</li>
+						<li>
+							<b>1–9, 0</b> — jump to cue slot 1–10
+						</li>
+						<li>
+							<b>Cmd/Ctrl + digit</b> — set that cue slot at the playhead
+						</li>
+						<li>
+							<b>Shift+Backspace+digit</b> — clear that cue slot
+						</li>
+					</ul>
 				}
 				checked={hotkeys}
 				onChange={(_, checked) => setHotkeys((settings.hotkeys = checked))}
