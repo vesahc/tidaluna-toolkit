@@ -32,6 +32,7 @@ and **hot cues** per track.
 | `1`–`9`, `0` (slot 10) | Jump to that slot's hot cue (no-op when empty) |
 | `Cmd`+digit (macOS) / `Ctrl`+digit (Win/Linux) | Set the slot at the playhead |
 | `Shift`+`Backspace`+digit | Clear that hot cue |
+| `Shift`+`Backspace`+`M` | Clear all markers on the track (hot cues stay) |
 | `Shift`+`Backspace`+`X` | Clear all hot cues and markers on the track |
 | `M` | Add a marker at the playhead |
 | `Alt`+`←` / `Alt`+`→` | Jump to the previous / next marker or cue (wraps around) |
