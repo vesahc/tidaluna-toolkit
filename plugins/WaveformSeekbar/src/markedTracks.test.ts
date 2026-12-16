@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addMarker, buildMarkedRows, emptyMarks, filterMarkedRows, rowSummary, setSlot } from "./cues.ts";
+import { addMarker, bpmColor, buildMarkedRows, camelotColor, camelotOrder, defaultSortDirection, emptyMarks, filterMarkedRows, keyDisplay, normalizeTags, parseTags, rowSummary, setSlot, sortMarkedRows } from "./cues.ts";
 
 test("buildMarkedRows lists only tracks with marks, sorted by title, with sorted chips", () => {
 	let b = setSlot(emptyMarks(), 1, 42);
@@ -70,4 +70,121 @@ test("rowSummary counts cues and markers separately", () => {
 	const onlyMarkers = buildMarkedRows({ "2": { markers: [{ time: 1 }] } }, { "2": { title: "T" } });
 	assert.equal(rowSummary(onlyMarkers[0]!), "1 marker");
 	assert.equal(rows[0]!.chips.length, 3);
+});
+
+test("keyDisplay converts TIDAL pitch classes to Camelot and musical names", () => {
+	assert.deepEqual(keyDisplay("A", "MINOR"), { camelot: "8A", musical: "Am" });
+	assert.deepEqual(keyDisplay("C", "MAJOR"), { camelot: "8B", musical: "C" });
+	assert.deepEqual(keyDisplay("FSharp", "MAJOR"), { camelot: "2B", musical: "F#" });
+	assert.deepEqual(keyDisplay("Eb", "minor"), { camelot: "2A", musical: "Ebm" });
+	assert.deepEqual(keyDisplay("G#", "MINOR"), { camelot: "1A", musical: "Abm" });
+	assert.deepEqual(keyDisplay("Bb", "MAJOR"), { camelot: "6B", musical: "Bb" });
+	assert.deepEqual(keyDisplay("C", "DORIAN"), { camelot: "5A", musical: "Cm" }, "modes map by quality");
+	assert.deepEqual(keyDisplay("huh", "MAJOR"), {});
+	assert.deepEqual(keyDisplay("UNKNOWN", "MAJOR"), {});
+	assert.deepEqual(keyDisplay(undefined, undefined), {});
+	assert.equal(camelotOrder("8A"), 8);
+	assert.equal(camelotOrder("8B"), 108);
+	assert.equal(camelotOrder("nope"), undefined);
+});
+
+test("normalizeTags and parseTags clean, dedupe and cap tags", () => {
+	assert.deepEqual(normalizeTags([" soul ", "Drums", "drums", "", "x".repeat(40)]), ["soul", "Drums", "x".repeat(24)]);
+	assert.deepEqual(parseTags("soul, drums ,,loop"), ["soul", "drums", "loop"]);
+	assert.deepEqual(normalizeTags("nope"), []);
+	assert.deepEqual(parseTags("   "), []);
+});
+
+test("buildMarkedRows carries key, bpm, genre, dates and tags from meta", () => {
+	const rows = buildMarkedRows(
+		{ "1": setSlot(emptyMarks(), 1, 5) },
+		{ "1": { title: "T", key: "A", keyScale: "MINOR", bpm: 124.5, genre: "Funk", publishedAt: "2019-03-01", addedAt: 1000, updatedAt: 2000, tags: ["loop", " loop ", "soul"] } },
+	);
+	const row = rows[0]!;
+	assert.equal(row.key, "8A · Am");
+	assert.equal(row.camelot, "8A");
+	assert.equal(row.musical, "Am");
+	assert.equal(row.bpm, 124.5);
+	assert.equal(row.genre, "Funk");
+	assert.equal(row.publishedAt, "2019-03-01");
+	assert.equal(row.addedAt, 1000);
+	assert.equal(row.updatedAt, 2000);
+	assert.deepEqual(row.tags, ["loop", "soul"]);
+});
+
+test("sortMarkedRows sorts and puts missing values last", () => {
+	const rows = buildMarkedRows(
+		{
+			"1": setSlot(emptyMarks(), 1, 1),
+			"2": { slots: [1, 2], markers: [{ time: 3 }] },
+			"3": setSlot(emptyMarks(), 1, 1),
+			"4": setSlot(emptyMarks(), 1, 1),
+		},
+		{
+			"1": { title: "Beta", artist: "Zed", bpm: 100, key: "A", keyScale: "MINOR", addedAt: 300, updatedAt: 100, publishedAt: "2020-01-01", duration: 200 },
+			"2": { title: "Alpha", artist: "Amy", bpm: 140, key: "C", keyScale: "MAJOR", addedAt: 200, updatedAt: 300, publishedAt: "2018-01-01", duration: 100 },
+			"3": { title: "Gamma", artist: "Amy", addedAt: 100, updatedAt: 200, duration: 300 },
+			"4": { title: "Delta", artist: "Bob", addedAt: 400, updatedAt: 400, publishedAt: "2021-01-01", duration: 150 },
+		},
+	);
+	assert.deepEqual(sortMarkedRows(rows, "title").map((r) => r.title), ["Alpha", "Beta", "Delta", "Gamma"]);
+	assert.deepEqual(sortMarkedRows(rows, "artist").map((r) => r.title), ["Alpha", "Gamma", "Delta", "Beta"]);
+	assert.deepEqual(sortMarkedRows(rows, "added").map((r) => r.title), ["Delta", "Beta", "Alpha", "Gamma"]);
+	assert.deepEqual(sortMarkedRows(rows, "edited").map((r) => r.title), ["Delta", "Alpha", "Gamma", "Beta"]);
+	assert.deepEqual(sortMarkedRows(rows, "published").map((r) => r.title), ["Delta", "Beta", "Alpha", "Gamma"]);
+	assert.deepEqual(sortMarkedRows(rows, "bpm").map((r) => r.title), ["Beta", "Alpha", "Delta", "Gamma"]);
+	assert.deepEqual(sortMarkedRows(rows, "key").map((r) => r.title), ["Beta", "Alpha", "Delta", "Gamma"], "8A before 8B, unknowns last alphabetically");
+	assert.deepEqual(sortMarkedRows(rows, "duration").map((r) => r.title), ["Alpha", "Delta", "Beta", "Gamma"]);
+	assert.deepEqual(sortMarkedRows(rows, "marks").map((r) => r.title), ["Alpha", "Beta", "Delta", "Gamma"]);
+});
+
+test("filterMarkedRows supports field tokens alongside free text", () => {
+	const rows = buildMarkedRows(
+		{ "1": setSlot(emptyMarks(), 1, 1), "2": addMarker(emptyMarks(), 2), "3": setSlot(emptyMarks(), 1, 1) },
+		{
+			"1": { title: "Blue Monday", genre: "Synthpop", key: "A", keyScale: "MINOR", bpm: 124, addedAt: new Date(2026, 11, 16, 12).getTime(), tags: ["sample", "loop"] },
+			"2": { title: "New Dawn", genre: "Funk", key: "C", keyScale: "MAJOR", bpm: 95, addedAt: new Date(2025, 0, 2, 12).getTime(), publishedAt: "2019-03-01", tags: ["drums"] },
+			"3": { title: "Third", genre: "Funk", bpm: 102 },
+		},
+	);
+	assert.deepEqual(filterMarkedRows(rows, "tag:loop").map((r) => r.id), ["1"]);
+	assert.deepEqual(filterMarkedRows(rows, "genre:funk").map((r) => r.id), ["2", "3"]);
+	assert.deepEqual(filterMarkedRows(rows, "key:8a").map((r) => r.id), ["1"]);
+	assert.deepEqual(filterMarkedRows(rows, "key:am").map((r) => r.id), ["1"]);
+	assert.deepEqual(filterMarkedRows(rows, "bpm:90-110").map((r) => r.id), ["2", "3"]);
+	assert.deepEqual(filterMarkedRows(rows, "bpm:124").map((r) => r.id), ["1"]);
+	assert.deepEqual(filterMarkedRows(rows, "has:cues").map((r) => r.id), ["1", "3"]);
+	assert.deepEqual(filterMarkedRows(rows, "has:markers").map((r) => r.id), ["2"]);
+	assert.deepEqual(filterMarkedRows(rows, "has:tags").map((r) => r.id), ["1", "2"]);
+	assert.deepEqual(filterMarkedRows(rows, "added:2026-12").map((r) => r.id), ["1"]);
+	assert.deepEqual(filterMarkedRows(rows, "published:2019").map((r) => r.id), ["2"]);
+	assert.deepEqual(filterMarkedRows(rows, "funk drums").map((r) => r.id), ["2"], "free text sees tags and genre");
+	assert.deepEqual(filterMarkedRows(rows, "unknown:thing").length, 0);
+});
+
+test("camelotColor and bpmColor give stable, distinct colours", () => {
+	assert.equal(camelotColor("1A"), "hsl(0 70% 58%)");
+	assert.equal(camelotColor("1B"), "hsl(0 90% 72%)");
+	assert.equal(camelotColor("8A"), "hsl(210 70% 58%)");
+	assert.notEqual(camelotColor("8A"), camelotColor("8B"));
+	assert.equal(camelotColor(undefined), undefined);
+	assert.equal(camelotColor("nope"), undefined);
+	assert.equal(bpmColor(60), "hsl(210 80% 64%)");
+	assert.equal(bpmColor(120), "hsl(105 80% 64%)");
+	assert.equal(bpmColor(200), "hsl(0 80% 64%)", "clamped at the fast end");
+	assert.equal(bpmColor(undefined), undefined);
+	assert.notEqual(bpmColor(90), bpmColor(140));
+});
+
+test("sort direction flips order; date and mark sorts default to descending", () => {
+	const rows = buildMarkedRows(
+		{ "1": setSlot(emptyMarks(), 1, 1), "2": setSlot(emptyMarks(), 1, 1), "3": setSlot(emptyMarks(), 1, 1) },
+		{ "1": { title: "A", addedAt: 1000, updatedAt: 3000 }, "2": { title: "B", addedAt: 3000, updatedAt: 1000 }, "3": { title: "C" } },
+	);
+	assert.equal(defaultSortDirection("added"), "desc");
+	assert.equal(defaultSortDirection("title"), "asc");
+	assert.deepEqual(sortMarkedRows(rows, "added").map((r) => r.title), ["B", "A", "C"]);
+	assert.deepEqual(sortMarkedRows(rows, "added", "asc").map((r) => r.title), ["A", "B", "C"], "unknown last either way");
+	assert.deepEqual(sortMarkedRows(rows, "title", "desc").map((r) => r.title), ["C", "B", "A"]);
+	assert.deepEqual(sortMarkedRows(rows, "edited").map((r) => r.title), ["A", "B", "C"]);
 });

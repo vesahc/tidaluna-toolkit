@@ -28,9 +28,18 @@ and **hot cues** per track.
   undoes a move, rename or nudge like any other edit.
 - **Marked tracks page** — Luna Settings has a **Marked tracks** tab (also reachable from the
   profile menu, which opens straight to it) listing every track with markers or hot cues on
-  this machine: title, artist, duration and the cue/marker times as chips (`1 · 0:42`,
-  `M1 intro · 1:05`). Click a track to play it, or a chip to play and jump to that mark.
-  The list is filterable by title or artist and updates as marks change.
+  this machine: artist above track title, genre, key (Camelot + musical name, e.g. `8A · Am`)
+  and BPM inline beside them, release date and date added, plus the cue/marker times as
+  chips (`1 · 0:42`, `M1 intro · 1:05`). Click a track to play it, or a chip to play and jump to
+  that mark. Sort by title, artist, recently edited, date added, date published, BPM, key,
+  duration or most marks, with an arrow button to flip ascending/descending. Filter with free text or tokens (`tag:drums`, `genre:funk`,
+  `key:8A`, `bpm:85-110`, `has:cues`, `has:markers`, `added:2026-12`, `published:2019`).
+  Right-click a row to play it or clear its hot cues, markers or both (undoable with
+  `Cmd`/`Ctrl`+`Z`). Key is colour-coded per Camelot wheel position (B brighter than A) and
+  BPM runs blue → green → orange as tempo rises. Add comma-separated manual tags per track
+  with the `+ tag` button (typing suggests existing tags); tags are filterable with `tag:`.
+  The **Refresh metadata** button re-reads key, BPM, genre and dates for every marked
+  track. The list updates as marks change.
 - **Click/drag to seek** — drag across the rail (or the gaps between controls) to scrubs
   the fill and fires a single `PlayState.seek` on release.
 
@@ -86,7 +95,7 @@ Three entries in Luna's plugin storage (`@luna/pluginStorage` IndexedDB), keyed 
 track ID:
 
 - `WaveformSeekbar.marks` — `{ tracks: { [trackId]: { slots: (number|null)[10], markers: { time, label? }[] } } }`
-- `WaveformSeekbar.meta` — `{ tracks: { [trackId]: { title?, artist?, duration? } } }`, cached for the Marked tracks list when a track's marks are saved; older entries resolve lazily from TIDAL
+- `WaveformSeekbar.meta` — `{ tracks: { [trackId]: { title?, artist?, duration?, key?, keyScale?, bpm?, genre?, publishedAt?, addedAt?, updatedAt?, tags? } } }`, cached for the Marked tracks list when a track's marks are saved (key/BPM from TIDAL's track payload, genre from its album); older entries resolve lazily from TIDAL
 - `WaveformSeekbar.peaks.v2` — `{ tracks: { [trackId]: <base64 of 1200 quantised buckets> } }` (LRU-capped at 3000 tracks)
 
 Cues and markers live only on this machine/profile; they survive TIDAL updates and

@@ -15,6 +15,7 @@ import {
 	nearestMarkerIndex,
 	nextCheckpoint,
 	normalizeMarks,
+	normalizeTags,
 	removeMarkerAt,
 	setMarkerLabel,
 	setSlot,
@@ -25,6 +26,7 @@ import {
 	type TrackMeta,
 } from "./cues";
 import { peaksFromAudio } from "./decode";
+import { fetchTrackGenresV2 } from "./genres";
 import { resolveDigitChord } from "./keys";
 import { marksStore, metaStore, notifyMarksChanged } from "./marksStore";
 import { MarkedTracks } from "./MarkedTracks";
@@ -129,11 +131,21 @@ function marksFor(id: string): TrackMarks {
 const undoStack: { trackId: string; marks: TrackMarks }[] = [];
 const UNDO_LIMIT = 50;
 
-/** Title/artist/duration of the current track, for the Marked tracks list; empty fields are omitted. */
-function currentMeta(): TrackMeta {
-	const item = currentItem;
-	if (item === undefined) return {};
-	const tidal = item.tidalItem;
+/** TIDAL track fields we cache for the Marked tracks page; key/keyScale are in TIDAL's track payload but untyped in @luna/lib. */
+interface TidalMetaFields {
+	title?: string;
+	artists?: { name?: string }[];
+	key?: string | null;
+	keyScale?: string | null;
+	bpm?: number | null;
+	releaseDate?: string | null;
+	streamStartDate?: string | null;
+	album?: { genre?: string | null } | null;
+}
+
+/** Title/artist/duration plus key, BPM, genre and release date; empty fields are omitted. */
+function metaFromMediaItem(item: MediaItem): TrackMeta {
+	const tidal = item.tidalItem as unknown as TidalMetaFields | undefined;
 	const title = typeof tidal?.title === "string" ? tidal.title.trim() : "";
 	const artist =
 		tidal?.artists
@@ -144,15 +156,78 @@ function currentMeta(): TrackMeta {
 	if (title !== "") meta.title = title;
 	if (artist !== "") meta.artist = artist;
 	if (typeof item.duration === "number" && item.duration > 0) meta.duration = item.duration;
+	const key = typeof tidal?.key === "string" ? tidal.key.trim() : "";
+	if (key !== "" && key.toUpperCase() !== "UNKNOWN") meta.key = key;
+	const scale = typeof tidal?.keyScale === "string" ? tidal.keyScale.trim() : "";
+	if (scale !== "") meta.keyScale = scale;
+	if (typeof tidal?.bpm === "number" && Number.isFinite(tidal.bpm) && tidal.bpm > 0) meta.bpm = tidal.bpm;
+	const genre = typeof tidal?.album?.genre === "string" ? tidal.album.genre.trim() : "";
+	if (genre !== "") meta.genre = genre;
+	const published = (typeof tidal?.releaseDate === "string" && tidal.releaseDate !== "" ? tidal.releaseDate : typeof tidal?.streamStartDate === "string" ? tidal.streamStartDate : "").slice(0, 10);
+	if (/^\d{4}-\d{2}-\d{2}$/.test(published)) meta.publishedAt = published;
 	return meta;
 }
 
+/** Title/artist/duration of the current track, for the Marked tracks list; empty fields are omitted. */
+function currentMeta(): TrackMeta {
+	return currentItem === undefined ? {} : metaFromMediaItem(currentItem);
+}
+
 /** Refresh the cached metadata for `id` (only when it is the track currently loaded). */
-function cacheMeta(id: string) {
+function cacheMeta(id: string, touch = false) {
 	if (currentItem === undefined || id !== trackId) return;
-	const meta = currentMeta();
-	if (Object.keys(meta).length === 0) return;
-	metaStore.tracks[id] = { ...metaStore.tracks[id], ...meta };
+	const prev = metaStore.tracks[id] ?? {};
+	const patch: TrackMeta = { ...currentMeta() };
+	if (touch) {
+		const now = Date.now();
+		patch.updatedAt = now;
+		if (prev.addedAt === undefined) patch.addedAt = now;
+	}
+	if (Object.keys(patch).length === 0) return;
+	metaStore.tracks[id] = { ...prev, ...patch };
+}
+
+// Tracks already looked up for key/BPM/genre this session, so a missing field doesn't refetch on every edit
+const enrichedTracks = new Set<string>();
+
+/** Fill missing key/BPM/genre/publishedAt from TIDAL (track lookup, then album lookup for genre). */
+async function enrichMeta(id: string, item: MediaItem | undefined) {
+	if (item === undefined || String(item.id) !== id || enrichedTracks.has(id)) return;
+	const prev = metaStore.tracks[id] ?? {};
+	enrichedTracks.add(id);
+	try {
+		if (prev.key === undefined || prev.bpm === undefined || prev.genre === undefined) {
+			const patch: TrackMeta = {};
+			if (prev.key === undefined || prev.bpm === undefined) {
+				await item.fetchTidalMediaItem().catch(() => {});
+				const refreshed = metaFromMediaItem(item);
+				if (prev.key === undefined && refreshed.key !== undefined) {
+					patch.key = refreshed.key;
+					if (refreshed.keyScale !== undefined) patch.keyScale = refreshed.keyScale;
+				}
+				if (prev.bpm === undefined && refreshed.bpm !== undefined) patch.bpm = refreshed.bpm;
+				if (prev.publishedAt === undefined && refreshed.publishedAt !== undefined) patch.publishedAt = refreshed.publishedAt;
+			}
+			if (prev.genre === undefined) {
+				// Prefer TIDAL v2's curated genres list; fall back to the v1 album's single genre
+				const v2 = await fetchTrackGenresV2(id);
+				if (v2.length > 0) patch.genre = v2.join(", ");
+				else {
+					const album = await item.album().catch(() => undefined);
+					const genre = album?.genre?.trim();
+					if (genre !== undefined && genre !== "") patch.genre = genre;
+				}
+			}
+			if (Object.keys(patch).length > 0) metaStore.tracks[id] = { ...metaStore.tracks[id], ...patch };
+		}
+	} catch (err) {
+		trace.warn.withContext("enrichMeta")(err);
+	} finally {
+		// Mark the lookup as done so the Marked tracks page doesn't retry it on every render
+		const cur = metaStore.tracks[id] ?? {};
+		if (cur.resolvedAt === undefined) metaStore.tracks[id] = { ...cur, resolvedAt: Date.now() };
+		notifyMarksChanged();
+	}
 }
 
 function saveMarks(id: string, next: TrackMarks, pushUndo = true) {
@@ -161,9 +236,40 @@ function saveMarks(id: string, next: TrackMarks, pushUndo = true) {
 		if (undoStack.length > UNDO_LIMIT) undoStack.shift();
 	}
 	marksStore.tracks[id] = next;
-	cacheMeta(id);
+	// Every save stamps the edit time (and first-seen time on a new entry) and refreshes the current track's fields
+	const now = Date.now();
+	const prev = metaStore.tracks[id] ?? {};
+	const patch: TrackMeta = { updatedAt: now };
+	if (prev.addedAt === undefined) patch.addedAt = now;
+	if (id === trackId && currentItem !== undefined) Object.assign(patch, currentMeta());
+	metaStore.tracks[id] = { ...prev, ...patch };
+	if (id === trackId) void enrichMeta(id, currentItem);
 	notifyMarksChanged();
 	requestDraw();
+}
+
+/** Clear marks on a track from the Marked tracks page; goes through saveMarks so undo covers it. */
+function clearTrackMarks(id: string, what: "markers" | "cues" | "all"): void {
+	const marks = marksFor(id);
+	if (what === "all") {
+		if (hasMarks(marks)) saveMarks(id, emptyMarks());
+		return;
+	}
+	if (what === "markers") {
+		if (marks.markers.length > 0) saveMarks(id, { slots: [...marks.slots], markers: [] });
+		return;
+	}
+	if (marks.slots.some((slot) => slot !== null)) saveMarks(id, { slots: emptyMarks().slots, markers: [...marks.markers] });
+}
+
+/** Replace a track's manual tags from the Marked tracks page. */
+function setTrackTags(id: string, tags: string[]): void {
+	const prev = metaStore.tracks[id] ?? {};
+	const clean = normalizeTags(tags);
+	if (JSON.stringify(prev.tags ?? []) === JSON.stringify(clean)) return;
+	const now = Date.now();
+	metaStore.tracks[id] = { ...prev, tags: clean, updatedAt: now, ...(prev.addedAt === undefined ? { addedAt: now } : {}) };
+	notifyMarksChanged();
 }
 
 function undoMarks(): boolean {
@@ -1130,6 +1236,15 @@ registerShortcuts();
 
 const MARKED_TRACKS_TAB = "Marked tracks";
 
+/** Tag icon for the Luna Settings tab (MUI `local_offer` path), inherits the tab's icon colour. */
+const MARKED_TRACKS_ICON = React.createElement(
+	"svg",
+	{ viewBox: "0 0 24 24", width: 24, height: 24, fill: "currentColor", style: { display: "block" }, "aria-hidden": true },
+	React.createElement("path", {
+		d: "M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58s1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41s-.23-1.06-.59-1.42zM5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7z",
+	}),
+);
+
 /** Add the "Marked tracks" tab to Luna Settings (also shown by Lunatic UI's settings takeover). */
 function registerMarkedTracksTab() {
 	if (typeof SettingsTabs?.register !== "function") return;
@@ -1137,7 +1252,8 @@ function registerMarkedTracksTab() {
 		id: MARKED_TRACKS_TAB,
 		label: MARKED_TRACKS_TAB,
 		order: 150,
-		content: () => React.createElement(MarkedTracks, { onPlay: playMarkedTrack }),
+		icon: MARKED_TRACKS_ICON,
+		content: () => React.createElement(MarkedTracks, { onPlay: playMarkedTrack, onClear: clearTrackMarks, onSetTags: setTrackTags }),
 	});
 }
 

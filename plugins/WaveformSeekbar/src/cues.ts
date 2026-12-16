@@ -260,6 +260,21 @@ export interface TrackMeta {
 	title?: string;
 	artist?: string;
 	duration?: number;
+	/** Pitch class as TIDAL reports it (e.g. "C", "FSharp", "Eb", "UNKNOWN"). */
+	key?: string;
+	/** "MAJOR" / "MINOR" / a mode name, as TIDAL reports it. */
+	keyScale?: string;
+	bpm?: number;
+	genre?: string;
+	/** Release date, YYYY-MM-DD. */
+	publishedAt?: string;
+	/** Epoch ms when the track first got a cue/marker (or was first seen with marks). */
+	addedAt?: number;
+	/** Epoch ms of the last mark edit. */
+	updatedAt?: number;
+	/** Epoch ms when key/BPM/genre were last looked up (or lookup failed); missing means not resolved yet. */
+	resolvedAt?: number;
+	tags?: string[];
 }
 
 export interface TrackChip {
@@ -278,12 +293,160 @@ export interface MarkedTrackRow {
 	artist: string;
 	duration: number;
 	chips: TrackChip[];
+	/** "8A · Am" when the key is known */
+	key?: string;
+	camelot?: string;
+	musical?: string;
+	bpm?: number;
+	genre?: string;
+	publishedAt?: string;
+	addedAt?: number;
+	updatedAt?: number;
+	tags: string[];
 }
 
 const cleanMetaText = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
 /** Short label for something that has no title yet, e.g. "Track 12345". */
 export const fallbackTitle = (id: string) => `Track ${id}`;
+
+/** Trim, drop empties, cap length and dedupe (case-insensitively while keeping the first spelling). */
+export function normalizeTags(raw: unknown): string[] {
+	if (!Array.isArray(raw)) return [];
+	const out: string[] = [];
+	const seen = new Set<string>();
+	for (const value of raw) {
+		if (typeof value !== "string") continue;
+		const tag = value.replace(/\s+/g, " ").trim().slice(0, 24);
+		if (tag === "") continue;
+		const key = tag.toLowerCase();
+		if (seen.has(key)) continue;
+		seen.add(key);
+		out.push(tag);
+	}
+	return out;
+}
+
+/** Parse a comma-separated tag string ("soul, drums, loop") into clean tags. */
+export function parseTags(input: string): string[] {
+	return normalizeTags(input.split(","));
+}
+
+/** Local calendar day as YYYY-MM-DD. */
+export function dayStamp(ms: number): string {
+	const d = new Date(ms);
+	const y = d.getFullYear();
+	const m = String(d.getMonth() + 1).padStart(2, "0");
+	const day = String(d.getDate()).padStart(2, "0");
+	return `${y}-${m}-${day}`;
+}
+
+// #region Musical key -> Camelot
+
+const SEMITONES: Record<string, number> = {
+	c: 0,
+	"c#": 1,
+	db: 1,
+	d: 2,
+	"d#": 3,
+	eb: 3,
+	e: 4,
+	f: 5,
+	"f#": 6,
+	gb: 6,
+	g: 7,
+	"g#": 8,
+	ab: 8,
+	a: 9,
+	"a#": 10,
+	bb: 10,
+	b: 11,
+};
+
+/** Semitone 0..11 -> [camelot, musical name] for major keys. */
+const MAJOR_KEYS: [string, string][] = [
+	["8B", "C"],
+	["3B", "Db"],
+	["10B", "D"],
+	["5B", "Eb"],
+	["12B", "E"],
+	["7B", "F"],
+	["2B", "F#"],
+	["9B", "G"],
+	["4B", "Ab"],
+	["11B", "A"],
+	["6B", "Bb"],
+	["1B", "B"],
+];
+/** Semitone 0..11 -> [camelot, musical name] for minor keys. */
+const MINOR_KEYS: [string, string][] = [
+	["5A", "Cm"],
+	["12A", "C#m"],
+	["7A", "Dm"],
+	["2A", "Ebm"],
+	["9A", "Em"],
+	["4A", "Fm"],
+	["11A", "F#m"],
+	["6A", "Gm"],
+	["1A", "Abm"],
+	["8A", "Am"],
+	["3A", "Bbm"],
+	["10A", "Bm"],
+];
+
+function pitchSemitone(raw: string): number | undefined {
+	let s = raw.trim().toLowerCase().replace(/\s+/g, "");
+	s = s.replace(/\u266f/g, "#").replace(/\u266d/g, "b").replace(/sharp$/, "#").replace(/flat$/, "b");
+	return SEMITONES[s];
+}
+
+function isMinorScale(scale: string): boolean {
+	const s = scale.trim().toUpperCase();
+	if (s === "") return false;
+	if (s.includes("MINOR")) return true;
+	if (s.includes("MAJOR")) return false;
+	return s === "AEOLIAN" || s === "DORIAN" || s === "PHRYGIAN" || s === "LOCRIAN";
+}
+
+/** Camelot code and musical name for a TIDAL key/keyScale pair, e.g. ("A", "MINOR") -> 8A / Am. */
+export function keyDisplay(key: string | undefined | null, scale: string | undefined | null): { camelot?: string; musical?: string } {
+	const raw = cleanMetaText(key);
+	if (raw === "" || raw.toUpperCase() === "UNKNOWN") return {};
+	const semitone = pitchSemitone(raw);
+	if (semitone === undefined) return {};
+	const [camelot, musical] = (isMinorScale(scale ?? "") ? MINOR_KEYS : MAJOR_KEYS)[semitone]!;
+	return { camelot, musical };
+}
+
+/** Sort weight for a Camelot code (1A..12A before 1B..12B), undefined when unknown. */
+export function camelotOrder(camelot: string | undefined): number | undefined {
+	if (camelot === undefined) return undefined;
+	const match = /^(\d{1,2})([AB])$/i.exec(camelot.trim());
+	if (match === null) return undefined;
+	const n = Number(match[1]);
+	if (n < 1 || n > 12) return undefined;
+	return (match[2]!.toUpperCase() === "B" ? 100 : 0) + n;
+}
+
+/** Colour for a Camelot code: a hue per wheel position, B brighter than A. */
+export function camelotColor(camelot: string | undefined): string | undefined {
+	const order = camelotOrder(camelot);
+	if (order === undefined) return undefined;
+	const n = order % 100;
+	const hue = ((n - 1) * 30) % 360;
+	const isB = order >= 100;
+	return `hsl(${hue} ${isB ? 90 : 70}% ${isB ? 72 : 58}%)`;
+}
+
+/** Colour for a BPM value: blue for slow, green mid, orange/red for fast. */
+export function bpmColor(bpm: number | undefined): string | undefined {
+	if (bpm === undefined || !Number.isFinite(bpm)) return undefined;
+	const t = Math.min(1, Math.max(0, (bpm - 60) / 120));
+	const hue = Math.round(210 * (1 - t));
+	return `hsl(${hue} 80% 64%)`;
+}
+
+// #endregion
 
 /** One row per track that has at least one hot cue or marker, sorted by title. */
 export function buildMarkedRows(tracks: Record<string, TrackMarks>, meta: Record<string, TrackMeta> = {}): MarkedTrackRow[] {
@@ -306,20 +469,149 @@ export function buildMarkedRows(tracks: Record<string, TrackMarks>, meta: Record
 		const title = cleanMetaText(info?.title) || fallbackTitle(id);
 		const artist = cleanMetaText(info?.artist);
 		const duration = typeof info?.duration === "number" && Number.isFinite(info.duration) && info.duration > 0 ? info.duration : 0;
-		rows.push({ id, title, artist, duration, chips });
+		const row: MarkedTrackRow = { id, title, artist, duration, chips, tags: normalizeTags(info?.tags) };
+		if (typeof info?.addedAt === "number" && Number.isFinite(info.addedAt)) row.addedAt = info.addedAt;
+		if (typeof info?.updatedAt === "number" && Number.isFinite(info.updatedAt)) row.updatedAt = info.updatedAt;
+		if (typeof info?.bpm === "number" && Number.isFinite(info.bpm) && info.bpm > 0) row.bpm = info.bpm;
+		const genre = cleanMetaText(info?.genre);
+		if (genre !== "") row.genre = genre;
+		const published = cleanMetaText(info?.publishedAt);
+		if (published !== "") row.publishedAt = published;
+		const key = keyDisplay(info?.key, info?.keyScale);
+		if (key.camelot !== undefined) row.camelot = key.camelot;
+		if (key.musical !== undefined) row.musical = key.musical;
+		if (key.camelot !== undefined || key.musical !== undefined) row.key = [key.camelot, key.musical].filter(Boolean).join(" · ");
+		rows.push(row);
 	}
 	rows.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) || a.id.localeCompare(b.id));
 	return rows;
 }
+export type MarkedSort = "title" | "artist" | "edited" | "added" | "published" | "bpm" | "key" | "duration" | "marks";
 
-/** Rows matching every whitespace-separated token of `query` in the title, artist or track id. */
+export const MARKED_SORTS: { id: MarkedSort; label: string }[] = [
+	{ id: "title", label: "Title" },
+	{ id: "artist", label: "Artist" },
+	{ id: "edited", label: "Recently edited" },
+	{ id: "added", label: "Date added" },
+	{ id: "published", label: "Date published" },
+	{ id: "bpm", label: "BPM" },
+	{ id: "key", label: "Key" },
+	{ id: "duration", label: "Duration" },
+	{ id: "marks", label: "Most marks" },
+];
+
+export type SortDirection = "asc" | "desc";
+
+/** Natural direction for each sort: newest/most first for date and mark-count sorts, A-Z/numeric ascending otherwise. */
+export function defaultSortDirection(sort: MarkedSort): SortDirection {
+	return sort === "edited" || sort === "added" || sort === "published" || sort === "marks" ? "desc" : "asc";
+}
+
+/** Copy of `rows` ordered by `sort` and `direction` (defaults to the sort's natural direction); ties fall back to title. */
+export function sortMarkedRows(rows: MarkedTrackRow[], sort: MarkedSort = "title", direction: SortDirection = defaultSortDirection(sort)): MarkedTrackRow[] {
+	const desc = direction === "desc";
+	const byTitle = (a: MarkedTrackRow, b: MarkedTrackRow) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) || a.id.localeCompare(b.id);
+	const numberCompare = (a: number | undefined, b: number | undefined) => {
+		if (a === undefined && b === undefined) return 0;
+		if (a === undefined) return 1;
+		if (b === undefined) return -1;
+		return desc ? b - a : a - b;
+	};
+	const stringCompare = (a: string | undefined, b: string | undefined) => {
+		if (a === undefined && b === undefined) return 0;
+		if (a === undefined) return 1;
+		if (b === undefined) return -1;
+		const result = a.localeCompare(b, undefined, { sensitivity: "base" });
+		return desc ? -result : result;
+	};
+	const sorted = [...rows];
+	sorted.sort((a, b) => {
+		let result = 0;
+		switch (sort) {
+			case "artist":
+				result = stringCompare(a.artist === "" ? undefined : a.artist, b.artist === "" ? undefined : b.artist);
+				break;
+			case "edited":
+				result = numberCompare(a.updatedAt, b.updatedAt);
+				break;
+			case "added":
+				result = numberCompare(a.addedAt, b.addedAt);
+				break;
+			case "published":
+				result = stringCompare(a.publishedAt, b.publishedAt);
+				break;
+			case "bpm":
+				result = numberCompare(a.bpm, b.bpm);
+				break;
+			case "key":
+				result = numberCompare(camelotOrder(a.camelot), camelotOrder(b.camelot));
+				break;
+			case "duration":
+				result = numberCompare(a.duration > 0 ? a.duration : undefined, b.duration > 0 ? b.duration : undefined);
+				break;
+			case "marks":
+				result = numberCompare(a.chips.length, b.chips.length);
+				break;
+			default:
+				result = stringCompare(a.title, b.title);
+		}
+		return result !== 0 ? result : byTitle(a, b);
+	});
+	return sorted;
+}
+
+function bpmMatches(bpm: number | undefined, spec: string): boolean {
+	if (bpm === undefined) return false;
+	const range = /^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)$/.exec(spec);
+	if (range !== null) {
+		const min = Number(range[1]);
+		const max = Number(range[2]);
+		return bpm >= min && bpm <= max;
+	}
+	const exact = Number(spec);
+	if (!Number.isFinite(exact)) return false;
+	return Math.abs(bpm - exact) < 0.5;
+}
+
+function rowMatchesToken(row: MarkedTrackRow, token: string): boolean {
+	const colon = token.indexOf(":");
+	if (colon > 0) {
+		const field = token.slice(0, colon);
+		const value = token.slice(colon + 1);
+		if (value !== "") {
+			switch (field) {
+				case "tag":
+					return row.tags.some((tag) => tag.toLowerCase() === value);
+				case "genre":
+					return (row.genre ?? "").toLowerCase().includes(value);
+				case "key":
+				case "camelot":
+					return (row.camelot ?? "").toLowerCase() === value || (row.musical ?? "").toLowerCase() === value;
+				case "bpm":
+					return bpmMatches(row.bpm, value);
+				case "has":
+					if (value === "cues") return row.chips.some((chip) => chip.kind === "slot");
+					if (value === "markers") return row.chips.some((chip) => chip.kind === "marker");
+					if (value === "tags") return row.tags.length > 0;
+					return false;
+				case "added":
+					return row.addedAt !== undefined && dayStamp(row.addedAt).includes(value);
+				case "published":
+					return (row.publishedAt ?? "").toLowerCase().includes(value);
+				default:
+					break; // unknown prefix: treat the whole token as text
+			}
+		}
+	}
+	const haystack = `${row.title} ${row.artist} ${row.id} ${row.genre ?? ""} ${row.tags.join(" ")} ${row.key ?? ""}`.toLowerCase();
+	return haystack.includes(token);
+}
+
+/** Rows matching every whitespace-separated token; supports `tag:`, `genre:`, `key:`, `bpm:`, `has:`, `added:`, `published:` and free text. */
 export function filterMarkedRows(rows: MarkedTrackRow[], query: string): MarkedTrackRow[] {
 	const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
 	if (tokens.length === 0) return rows;
-	return rows.filter((row) => {
-		const haystack = `${row.title} ${row.artist} ${row.id}`.toLowerCase();
-		return tokens.every((token) => haystack.includes(token));
-	});
+	return rows.filter((row) => tokens.every((token) => rowMatchesToken(row, token)));
 }
 
 /** "3 cues · 5 markers" style summary for a row. */
