@@ -116,6 +116,68 @@ export function hasMarks(marks: TrackMarks): boolean {
 	return marks.markers.length > 0 || marks.slots.some((s) => s !== null);
 }
 
+/** One stop on the jump-between-marks axis: a cue slot or a labelled marker. */
+export interface Checkpoint {
+	time: number;
+	slot?: number;
+}
+
+/** How close to a mark counts as being on it when jumping, so stepping doesn't stick. */
+export const CHECKPOINT_TOLERANCE = 0.4;
+
+/**
+ * Every cue slot and labelled marker, sorted by time. Entries closer together than a
+ * tenth of a second collapse into one stop (the slot wins), so a cue placed on a marker
+ * doesn't need two presses to get past.
+ */
+export function checkpoints(marks: TrackMarks): Checkpoint[] {
+	const all: Checkpoint[] = [];
+	marks.slots.forEach((time, i) => {
+		if (time !== null) all.push({ time, slot: i + 1 });
+	});
+	for (const marker of marks.markers) all.push({ time: marker.time });
+	all.sort((a, b) => a.time - b.time || (a.slot === undefined ? 1 : 0) - (b.slot === undefined ? 1 : 0));
+
+	const out: Checkpoint[] = [];
+	for (const cp of all) {
+		const last = out[out.length - 1];
+		if (last !== undefined && Math.abs(cp.time - last.time) < 0.1) {
+			// A cue slot wins over a marker sitting on top of it, wherever they sorted
+			if (cp.slot !== undefined && last.slot === undefined) out[out.length - 1] = cp;
+			continue;
+		}
+		out.push(cp);
+	}
+	return out;
+}
+
+/**
+ * The time of the next checkpoint after (direction 1) or before (direction -1) `position`.
+ * Skips a checkpoint when `position` is within {@link CHECKPOINT_TOLERANCE} of it, so
+ * pressing again moves on rather than re-seeking to the same place. Wraps around the track
+ * when `wrap` (default): next from the last stop is the first, prev from the first is the last.
+ * Undefined when the track has no checkpoints.
+ */
+export function nextCheckpoint(
+	marks: TrackMarks,
+	position: number,
+	direction: 1 | -1,
+	tolerance: number = CHECKPOINT_TOLERANCE,
+	wrap = true,
+): number | undefined {
+	const points = checkpoints(marks);
+	if (points.length === 0) return undefined;
+	if (direction === 1) {
+		const next = points.find((cp) => cp.time > position + tolerance);
+		if (next !== undefined) return next.time;
+		return wrap ? points[0]!.time : undefined;
+	}
+	for (let i = points.length - 1; i >= 0; i--) {
+		if (points[i]!.time < position - tolerance) return points[i]!.time;
+	}
+	return wrap ? points[points.length - 1]!.time : undefined;
+}
+
 /** "m:ss" or "h:mm:ss", the same shape the rail's time labels use. */
 export function formatTime(seconds: number): string {
 	const total = Math.max(0, Math.floor(seconds));

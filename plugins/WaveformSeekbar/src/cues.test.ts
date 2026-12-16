@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+	CHECKPOINT_TOLERANCE,
 	SLOTS,
 	addMarker,
+	checkpoints,
 	clearSlot,
 	emptyMarks,
 	formatTime,
@@ -11,6 +13,7 @@ import {
 	hasMarks,
 	keyForSlot,
 	nearestMarkerIndex,
+	nextCheckpoint,
 	normalizeMarks,
 	removeMarkerAt,
 	setSlot,
@@ -109,4 +112,53 @@ test("formatTime", () => {
 	assert.equal(formatTime(61), "1:01");
 	assert.equal(formatTime(3661), "1:01:01");
 	assert.equal(formatTime(-5), "0:00");
+});
+
+test("checkpoints merges slots and markers, sorted, collapsing ones on top of each other", () => {
+	let m = setSlot(emptyMarks(), 2, 60);
+	m = addMarker(m, 10);
+	m = addMarker(m, 59.95); // on top of the cue: one stop, slot wins
+	m = setSlot(m, 1, 120);
+	assert.deepEqual(checkpoints(m), [
+		{ time: 10 },
+		{ time: 60, slot: 2 },
+		{ time: 120, slot: 1 },
+	]);
+	assert.deepEqual(checkpoints(emptyMarks()), []);
+});
+
+test("nextCheckpoint steps forward and back skipping what it is sitting on", () => {
+	let m = addMarker(emptyMarks(), 10);
+	m = addMarker(m, 40);
+	m = setSlot(m, 1, 90);
+
+	// From the start, next is the first thing ahead.
+	assert.equal(nextCheckpoint(m, 0, 1), 10);
+	// Sitting on 40 (within tolerance) with next goes to 90.
+	assert.equal(nextCheckpoint(m, 40, 1), 90);
+	assert.equal(nextCheckpoint(m, 40.2, 1), 90);
+	// Back from 90 goes to 40.
+	assert.equal(nextCheckpoint(m, 90, -1), 40);
+	assert.equal(nextCheckpoint(m, 90.3, -1), 40);
+	// Midway: next is ahead, prev is behind.
+	assert.equal(nextCheckpoint(m, 20, 1), 40);
+	assert.equal(nextCheckpoint(m, 20, -1), 10);
+});
+
+test("nextCheckpoint wraps around when asked and gives undefined when the track has none", () => {
+	let m = addMarker(emptyMarks(), 10);
+	m = addMarker(m, 40);
+	assert.equal(nextCheckpoint(m, 45, 1), 10);
+	assert.equal(nextCheckpoint(m, 5, -1), 40);
+	assert.equal(nextCheckpoint(m, 45, 1, CHECKPOINT_TOLERANCE, false), undefined);
+	assert.equal(nextCheckpoint(m, 5, -1, CHECKPOINT_TOLERANCE, false), undefined);
+	assert.equal(nextCheckpoint(emptyMarks(), 5, 1), undefined);
+});
+
+test("nextCheckpoint only sees cue slots too", () => {
+	let m = setSlot(emptyMarks(), 1, 30);
+	m = setSlot(m, 2, 80);
+	assert.equal(nextCheckpoint(m, 0, 1), 30);
+	assert.equal(nextCheckpoint(m, 30, 1), 80);
+	assert.equal(nextCheckpoint(m, 30, -1), 80, "wrap back from the first");
 });
