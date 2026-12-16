@@ -33,6 +33,9 @@ export const Settings = () => {
 							<b>Shift+Backspace+digit</b> — clear that hot cue
 						</li>
 						<li>
+							<b>Shift+Backspace+D</b> — delete the marker nearest the playhead
+						</li>
+						<li>
 							<b>Shift+Backspace+M</b> — clear all markers on the track
 						</li>
 						<li>

@@ -6,6 +6,7 @@ import {
 	clearSlot,
 	emptyMarks,
 	getSlot,
+	nearestMarkerIndex,
 	nextCheckpoint,
 	normalizeMarks,
 	removeMarkerAt,
@@ -639,14 +640,20 @@ function onKeyDown(event: KeyboardEvent) {
 		backspaceHeld = true;
 		return;
 	}
-	if (backspaceHeld && event.shiftKey && "mxc".includes(event.key.toLowerCase())) {
-		// Shift+Backspace+M clears markers, +C clears all hot cues, +X clears both
+	if (backspaceHeld && event.shiftKey && "mxcd".includes(event.key.toLowerCase())) {
+		// Shift+Backspace: +D deletes the nearest marker, +M clears markers, +C clears hot cues, +X clears both
 		if (Shortcut.isTyping(event) || Shortcut.isInPopup(event)) return;
 		if (trackId === undefined) return;
 		const marks = marksFor(trackId);
 		const key = event.key.toLowerCase();
-		const cleared = key === "m" ? { slots: [...marks.slots], markers: [] } : key === "c" ? { slots: emptyMarks().slots, markers: [...marks.markers] } : emptyMarks();
-		saveMarks(trackId, cleared);
+		if (key === "d") {
+			const index = nearestMarkerIndex(marks, livePosition());
+			if (index === undefined) return;
+			saveMarks(trackId, removeMarkerAt(marks, index));
+		} else {
+			const cleared = key === "m" ? { slots: [...marks.slots], markers: [] } : key === "c" ? { slots: emptyMarks().slots, markers: [...marks.markers] } : emptyMarks();
+			saveMarks(trackId, cleared);
+		}
 		event.preventDefault();
 		event.stopPropagation();
 		return;
