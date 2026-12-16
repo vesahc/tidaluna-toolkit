@@ -48,9 +48,11 @@ const peaksStore = await ReactiveStore.getPluginStorage<PeaksStore>("WaveformSee
 // #region Track state
 
 let trackId: string | undefined;
+let currentItem: MediaItem | undefined;
 let duration = 0;
 
 function setTrack(item: MediaItem | undefined) {
+	currentItem = item;
 	trackId = item === undefined ? undefined : String(item.id);
 	duration = item?.duration ?? 0;
 	scrubFrac = null;
@@ -663,6 +665,18 @@ function clearAllMarks(): boolean {
 	return true;
 }
 
+/** Drop the current track's cached waveform and compute it again (e.g. to pick up a reader fix). */
+function recomputePeaks(): boolean {
+	if (currentItem === undefined) return false;
+	const id = String(currentItem.id);
+	// A compute already in flight stores fresh peaks when it finishes, so don't start a second fetch
+	if (peaksStore.tracks[id] !== undefined) delete peaksStore.tracks[id];
+	columnsMemo = undefined;
+	requestDraw();
+	void ensurePeaks(currentItem);
+	return true;
+}
+
 function registerShortcuts() {
 	const mod = isMac ? "Meta" : "Ctrl";
 	const clearKeys = (key: string) => `${mod}+Shift+${key}`;
@@ -715,6 +729,12 @@ function registerShortcuts() {
 		keys: clearKeys("A"),
 		label: "Clear all hot cues and markers on the track",
 		action: () => (settings.hotkeys ? clearAllMarks() : false),
+	});
+	Shortcut.register(unloads, {
+		id: "waveform-seekbar.peaks.recompute",
+		keys: clearKeys("R"),
+		label: "Recompute the current track's waveform",
+		action: () => (settings.hotkeys ? recomputePeaks() : false),
 	});
 	for (let slot = 1; slot <= 10; slot++) {
 		const key = keyForSlot(slot)!;

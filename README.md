@@ -46,6 +46,7 @@ or add that URL as a store. Updates arrive through the Plugin Store.
 | `Cmd`/`Ctrl`+`Shift`+`M` | Clear all markers on the track (hot cues stay) |
 | `Cmd`/`Ctrl`+`Shift`+`C` | Clear all hot cues on the track (markers stay) |
 | `Cmd`/`Ctrl`+`Shift`+`A` | Clear all hot cues and markers on the track |
+| `Cmd`/`Ctrl`+`Shift`+`R` | Recompute the current track's waveform (drops its cached peaks first) |
 | `Cmd`+`Z` / `Ctrl`+`Z` | Undo the last marker or hot cue edit |
 | `M` | Add a marker at the playhead |
 | `Alt`+`←` / `Alt`+`→` | Jump to the previous / next marker or cue (wraps around) |

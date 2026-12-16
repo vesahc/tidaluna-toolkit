@@ -37,6 +37,9 @@ export const Settings = () => {
 								<b>Cmd/Ctrl + Shift + D / M / C / A</b> — delete nearest marker / clear markers / clear hot cues / clear all
 							</li>
 							<li>
+								<b>Cmd/Ctrl + Shift + R</b> — recompute the current track's waveform
+							</li>
+							<li>
 								<b>Cmd/Ctrl + Z</b> — undo last edit
 							</li>
 						</ul>
