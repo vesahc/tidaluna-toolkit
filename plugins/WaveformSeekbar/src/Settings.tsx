@@ -42,6 +42,7 @@ export const Settings = () => {
 						</ul>
 						All except clearing one hot cue are rebindable in Luna Settings.
 					</>
+				}
 				checked={hotkeys}
 				onChange={(_, checked) => setHotkeys((settings.hotkeys = checked))}
 			/>
