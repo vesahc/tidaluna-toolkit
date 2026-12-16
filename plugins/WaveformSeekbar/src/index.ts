@@ -58,6 +58,11 @@ function setTrack(item: MediaItem | undefined) {
 	scrubFrac = null;
 	scrubbed = false;
 	hoverFrac = null;
+	// The new track starts at 0: don't carry the previous track's position (or jump target) over
+	// until the player's first media.currenttime signal for it arrives
+	lastPosition = 0;
+	lastSignalAt = performance.now();
+	lastJump = undefined;
 	if (item !== undefined) void ensurePeaks(item);
 	requestDraw();
 }
