@@ -24,7 +24,6 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/store.json
             dist/*.mjs
             dist/*.json
             dist/*.map
