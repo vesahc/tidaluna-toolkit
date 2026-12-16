@@ -16,39 +16,32 @@ export const Settings = () => {
 			<LunaSwitchSetting
 				title="Cue and marker hotkeys"
 				desc={
-					<ul style={{ margin: "4px 0", paddingLeft: 0, listStyle: "none" }}>
-						<li>
-							<b>M</b> — add a marker at the playhead
-						</li>
-						<li>
-							<b>Alt/Option + ← / →</b> — previous / next marker or hot cue
-						</li>
-						<li>
-							<b>1–9, 0</b> — jump to hot cue 1–10
-						</li>
-						<li>
-							<b>Cmd/Ctrl + digit</b> — set that hot cue at the playhead
-						</li>
-						<li>
-							<b>Cmd/Ctrl + Shift + digit</b> — clear that hot cue
-						</li>
-						<li>
-							<b>Cmd/Ctrl + Shift + D</b> — delete the marker nearest the playhead
-						</li>
-						<li>
-							<b>Cmd/Ctrl + Shift + M</b> — clear all markers on the track
-						</li>
-						<li>
-							<b>Cmd/Ctrl + Shift + C</b> — clear all hot cues on the track
-						</li>
-						<li>
-							<b>Cmd/Ctrl + Shift + A</b> — clear all hot cues and markers on the track
-						</li>
-						<li>
-							<b>Cmd/Ctrl + Z</b> — undo the last marker or hot cue edit
-						</li>
-					</ul>
-				}
+					<>
+						<ul style={{ margin: "4px 0", paddingLeft: 0, listStyle: "none" }}>
+							<li>
+								<b>M</b> — add marker
+							</li>
+							<li>
+								<b>Alt/Option + ← / →</b> — previous / next marker or hot cue
+							</li>
+							<li>
+								<b>1–9, 0</b> — jump to hot cue 1–10
+							</li>
+							<li>
+								<b>Cmd/Ctrl + digit</b> — set hot cue at playhead
+							</li>
+							<li>
+								<b>Cmd/Ctrl + Shift + digit</b> — clear that hot cue
+							</li>
+							<li>
+								<b>Cmd/Ctrl + Shift + D / M / C / A</b> — delete nearest marker / clear markers / clear hot cues / clear all
+							</li>
+							<li>
+								<b>Cmd/Ctrl + Z</b> — undo last edit
+							</li>
+						</ul>
+						All except clearing one hot cue are rebindable in Luna Settings.
+					</>
 				checked={hotkeys}
 				onChange={(_, checked) => setHotkeys((settings.hotkeys = checked))}
 			/>
