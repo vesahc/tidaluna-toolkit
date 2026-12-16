@@ -428,6 +428,9 @@ function layoutRail(): boolean {
 			const room = cr.top - footerRect.top - 2;
 			const extra = Math.min(Math.max(0, Math.ceil(needed)), Math.max(0, room));
 			controlsShift = applyShift(controlsShift, controlsEl, extra);
+		} else {
+			// Lifting turned off: put TIDAL's playback controls back where they were
+			controlsShift = restoreShift(controlsShift);
 		}
 		// Never spill past the footer bottom
 		const maxTop = footerRect.bottom - 2 - totalHeight;
@@ -499,8 +502,16 @@ function requestDraw() {
 
 let needsDraw = true;
 
+let lastSettingsKey = "";
+
 function frame() {
 	rafHandle = requestAnimationFrame(frame);
+	// React to settings toggles even while paused
+	const settingsKey = `${settings.enabled}|${settings.colorMode}|${settings.liftControls}`;
+	if (settingsKey !== lastSettingsKey) {
+		lastSettingsKey = settingsKey;
+		needsDraw = true;
+	}
 	const playing = PlayState.playing && scrubFrac === null;
 	const active = needsDraw || playing || hoverFrac !== null;
 	if (!active) return;
