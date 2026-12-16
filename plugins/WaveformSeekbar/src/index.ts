@@ -215,16 +215,31 @@ let scrubbed = false;
 const isMac = /Mac/.test(navigator.platform || navigator.userAgent);
 
 /** The seekbar's track: #progressBar, or its wider parent when the element is just the fill. */
-function trackRect(bar: HTMLElement): { left: number; top: number; bottom: number; width: number; height: number } {
+function trackRect(bar: HTMLElement): { left: number; top: number; bottom: number; width: number; height: number; els: HTMLElement[] } {
 	const br = bar.getBoundingClientRect();
 	const parent = bar.parentElement;
 	if (parent !== null) {
 		const pr = parent.getBoundingClientRect();
 		if (pr.width > br.width * 1.5 && pr.height >= 2 && pr.height <= 40) {
-			return { left: pr.left, top: pr.top, bottom: pr.bottom, width: pr.width, height: pr.height };
+			return { left: pr.left, top: pr.top, bottom: pr.bottom, width: pr.width, height: pr.height, els: [bar, parent] };
 		}
 	}
-	return { left: br.left, top: br.top, bottom: br.bottom, width: br.width, height: br.height };
+	return { left: br.left, top: br.top, bottom: br.bottom, width: br.width, height: br.height, els: [bar] };
+}
+
+// TIDAL's own seekbar (the grey track and the white fill it grows) is hidden while the rail
+// is showing, so the played waveform replaces it instead of sitting on top of it.
+const hiddenStock = new Map<HTMLElement, string>();
+function hideStock(els: HTMLElement[]) {
+	for (const el of els) {
+		if (hiddenStock.has(el)) continue;
+		hiddenStock.set(el, el.style.visibility);
+		el.style.visibility = "hidden";
+	}
+}
+function restoreStock() {
+	for (const [el, visibility] of hiddenStock) el.style.visibility = visibility;
+	hiddenStock.clear();
 }
 
 function railColors(): RailColors {
@@ -259,6 +274,7 @@ function ensureRail(): HTMLCanvasElement {
 		canvas.removeEventListener("pointerleave", onPointerLeave);
 		canvas.removeEventListener("contextmenu", onContextMenu);
 		canvas.remove();
+		restoreStock();
 	});
 	rail = canvas;
 	return canvas;
@@ -278,6 +294,7 @@ function layoutRail(): boolean {
 		if (rail !== undefined) rail.style.display = "none";
 		return false;
 	}
+	hideStock(rect.els);
 	const canvas = ensureRail();
 	canvas.style.display = "block";
 	canvas.style.left = `${rect.left}px`;
