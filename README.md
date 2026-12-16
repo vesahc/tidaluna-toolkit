@@ -33,9 +33,9 @@ and **hot cues** per track.
   chips (`1 · 0:42`, `M1 intro · 1:05`). Click a track to play it, or a chip to play and jump to
   that mark. Sort by title, artist, recently edited, date added, date published, BPM, key,
   duration or most marks, with an arrow button to flip ascending/descending. Filter with free text or tokens (`tag:drums`, `genre:funk`,
-  `key:8A`, `bpm:85-110`, `has:cues`, `has:markers`, `added:2026-12`, `published:2019`).
-  Right-click a row to play it or clear its hot cues, markers or both (undoable with
-  `Cmd`/`Ctrl`+`Z`). Key is colour-coded per Camelot wheel position (B brighter than A) and
+  `key:8A`, `key:7A-9A` Camelot range, `compat:8A` harmonic neighbours, `bpm:85-110`, `has:cues`, `has:markers`, `added:2026-12`, `published:2019`).
+  Right-click a row to play it, find compatible keys, pin it to a view, or clear its hot
+  cues, markers or both (undoable with `Cmd`/`Ctrl`+`Z`). Key is colour-coded per Camelot wheel position (B brighter than A) and
   BPM runs blue → green → orange as tempo rises. Add comma-separated manual tags per track
   with the `+ tag` button (typing suggests existing tags); tags are filterable with `tag:`.
   The **Refresh metadata** button re-reads key, BPM, genre and dates for every marked
@@ -43,9 +43,9 @@ and **hot cues** per track.
 - **Saved views** — filter/sort the list, then `+ Save current view` (name it) to store the
   filter + sort + direction as a chip in the Views bar. Clicking a chip re-applies it live,
   so a view is dynamic: tracks matching its filter appear as they are marked or edited;
-  `×` on a chip deletes it. Right-click a row → `Pin to “…”` to add a track to a view even
-  when it doesn't match that view's filter (pinned rows show a small `pinned` badge;
-  `Unpin from “…”` removes them). Views live in `WaveformSeekbar.views` on this machine.
+  `×` on a chip deletes it. Right-click a row → `Add to view ▸` submenu to pin/unpin a track
+  in a saved view even when it doesn't match that view's filter (pinned rows show a small
+  `pinned` badge). Views live in `WaveformSeekbar.views` on this machine.
 - **TIDAL playlists** — tick rows to select tracks and use `Playlist from selection…`, click
   `Playlist from view…` to take every track currently shown, or right-click a row →
   `Add to playlist…`. The dialog creates a new unlisted playlist with those tracks in list

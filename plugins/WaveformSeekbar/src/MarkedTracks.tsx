@@ -311,7 +311,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 	const [sortDir, setSortDir] = React.useState<SortDirection>(() => defaultSortDirection("title"));
 	// Clearance for the footer player (plugins can grow it taller); keeps the last row reachable
 	const [footerPad, setFooterPad] = React.useState(0);
-	const [menu, setMenu] = React.useState<{ x: number; y: number; row: MarkedTrackRow } | undefined>(undefined);
+	const [menu, setMenu] = React.useState<{ x: number; y: number; row: MarkedTrackRow; submenu?: boolean } | undefined>(undefined);
 	const [selected, setSelected] = React.useState<Set<string>>(() => new Set());
 	const [activeView, setActiveView] = React.useState<string | undefined>(undefined);
 	const [namingView, setNamingView] = React.useState(false);
@@ -499,9 +499,9 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 					<input
 						type="search"
 						value={query}
-						placeholder="Filter: text, tag:, genre:, key:, bpm:, has:cues"
+						placeholder="Filter: text, tag:, genre:, key:, bpm:, compat:"
 						aria-label="Filter marked tracks"
-						title={"Filter tokens: tag:drums, genre:funk, key:8A, bpm:85-110, has:cues, has:markers, added:2026-12, published:2019, plus free text"}
+						title={"Filter tokens: tag:drums, genre:funk, key:8A, key:7A-9A (Camelot range), compat:8A (harmonic neighbours), bpm:85-110, has:cues, has:markers, added:2026-12, published:2019, plus free text"}
 						onChange={(event) => {
 							setQuery(event.target.value);
 							setActiveView(undefined);
@@ -651,24 +651,69 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 					>
 						Add to playlist…
 					</button>
-					{views.map((view) => {
-						const pinned = isPinned(view, menu.row.id);
-						return (
-							<button
-								key={`pin-${view.id}`}
-								type="button"
-								role="menuitem"
-								style={styles.menuItem}
-								onClick={() => {
-									viewsStore.views = pinTrack(views, view.id, menu.row.id, !pinned);
-									notifyMarksChanged();
-									setMenu(undefined);
+					{menu.row.camelot !== undefined && (
+						<button
+							type="button"
+							role="menuitem"
+							style={styles.menuItem}
+							onClick={() => {
+								setQuery(`compat:${menu.row.camelot}`);
+								setSort("key");
+								setSortDir("asc");
+								setActiveView(undefined);
+								setMenu(undefined);
+							}}
+						>
+							Find compatible keys ({menu.row.camelot})
+						</button>
+					)}
+					<div
+						style={{ position: "relative" }}
+						onMouseEnter={() => setMenu((prev) => (prev === undefined ? prev : { ...prev, submenu: true }))}
+						onMouseLeave={() => setMenu((prev) => (prev === undefined ? prev : { ...prev, submenu: false }))}
+					>
+						<button
+							type="button"
+							role="menuitem"
+							style={{ ...styles.menuItem, width: "100%", opacity: views.length === 0 ? 0.45 : 1 }}
+							disabled={views.length === 0}
+							title={views.length === 0 ? "Save a view first" : "Pin or unpin this track in a saved view"}
+							onClick={() => setMenu((prev) => (prev === undefined ? prev : { ...prev, submenu: !prev.submenu }))}
+						>
+							Add to view ▸
+						</button>
+						{menu.submenu === true && views.length > 0 && (
+							<div
+								style={{
+									...styles.menu,
+									position: "absolute",
+									...(menu.x > window.innerWidth - 420 ? { right: "100%", left: "auto", marginRight: 2 } : { left: "100%", right: "auto", marginLeft: 2 }),
+									top: -4,
 								}}
+								role="menu"
 							>
-								{pinned ? `Unpin from “${view.name}”` : `Pin to “${view.name}”`}
-							</button>
-						);
-					})}
+								{views.map((view) => {
+									const pinned = isPinned(view, menu.row.id);
+									return (
+										<button
+											key={`pin-${view.id}`}
+											type="button"
+											role="menuitem"
+											style={styles.menuItem}
+											onClick={() => {
+												viewsStore.views = pinTrack(views, view.id, menu.row.id, !pinned);
+												notifyMarksChanged();
+												setMenu(undefined);
+											}}
+										>
+											{pinned ? "✓ " : "　"}
+											{view.name}
+										</button>
+									);
+								})}
+							</div>
+						)}
+					</div>
 					{menu.row.chips.some((chip) => chip.kind === "slot") && (
 						<button
 							type="button"
