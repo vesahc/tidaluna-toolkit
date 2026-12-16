@@ -12,6 +12,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Tags are needed to find the previous release for the changelog
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
         with:
           version: 10
@@ -21,10 +24,12 @@ jobs:
       - run: pnpm install --no-frozen-lockfile
       - run: pnpm test
       - run: pnpm build
+      - name: Release notes
+        run: node .github/scripts/changelog.mjs --tag "$GITHUB_REF_NAME" --out RELEASE_NOTES.md
       - uses: softprops/action-gh-release@v2
         with:
           files: |
             dist/*.mjs
             dist/*.json
             dist/*.map
-          generate_release_notes: true
+          body_path: RELEASE_NOTES.md
