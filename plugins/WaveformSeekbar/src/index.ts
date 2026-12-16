@@ -193,31 +193,34 @@ const enrichedTracks = new Set<string>();
 async function enrichMeta(id: string, item: MediaItem | undefined) {
 	if (item === undefined || String(item.id) !== id || enrichedTracks.has(id)) return;
 	const prev = metaStore.tracks[id] ?? {};
-	if (prev.key !== undefined && prev.bpm !== undefined && prev.genre !== undefined) return;
 	enrichedTracks.add(id);
 	try {
-		const patch: TrackMeta = {};
-		if (prev.key === undefined || prev.bpm === undefined) {
-			await item.fetchTidalMediaItem().catch(() => {});
-			const refreshed = metaFromMediaItem(item);
-			if (prev.key === undefined && refreshed.key !== undefined) {
-				patch.key = refreshed.key;
-				if (refreshed.keyScale !== undefined) patch.keyScale = refreshed.keyScale;
+		if (prev.key === undefined || prev.bpm === undefined || prev.genre === undefined) {
+			const patch: TrackMeta = {};
+			if (prev.key === undefined || prev.bpm === undefined) {
+				await item.fetchTidalMediaItem().catch(() => {});
+				const refreshed = metaFromMediaItem(item);
+				if (prev.key === undefined && refreshed.key !== undefined) {
+					patch.key = refreshed.key;
+					if (refreshed.keyScale !== undefined) patch.keyScale = refreshed.keyScale;
+				}
+				if (prev.bpm === undefined && refreshed.bpm !== undefined) patch.bpm = refreshed.bpm;
+				if (prev.publishedAt === undefined && refreshed.publishedAt !== undefined) patch.publishedAt = refreshed.publishedAt;
 			}
-			if (prev.bpm === undefined && refreshed.bpm !== undefined) patch.bpm = refreshed.bpm;
-			if (prev.publishedAt === undefined && refreshed.publishedAt !== undefined) patch.publishedAt = refreshed.publishedAt;
-		}
-		if (prev.genre === undefined) {
-			const album = await item.album().catch(() => undefined);
-			const genre = album?.genre?.trim();
-			if (genre !== undefined && genre !== "") patch.genre = genre;
-		}
-		if (Object.keys(patch).length > 0) {
-			metaStore.tracks[id] = { ...metaStore.tracks[id], ...patch };
-			notifyMarksChanged();
+			if (prev.genre === undefined) {
+				const album = await item.album().catch(() => undefined);
+				const genre = album?.genre?.trim();
+				if (genre !== undefined && genre !== "") patch.genre = genre;
+			}
+			if (Object.keys(patch).length > 0) metaStore.tracks[id] = { ...metaStore.tracks[id], ...patch };
 		}
 	} catch (err) {
 		trace.warn.withContext("enrichMeta")(err);
+	} finally {
+		// Mark the lookup as done so the Marked tracks page doesn't retry it on every render
+		const cur = metaStore.tracks[id] ?? {};
+		if (cur.resolvedAt === undefined) metaStore.tracks[id] = { ...cur, resolvedAt: Date.now() };
+		notifyMarksChanged();
 	}
 }
 

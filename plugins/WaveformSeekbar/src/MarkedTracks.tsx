@@ -3,7 +3,9 @@ import React from "react";
 
 import {
 	MARKED_SORTS,
+	bpmColor,
 	buildMarkedRows,
+	camelotColor,
 	dayStamp,
 	filterMarkedRows,
 	formatTime,
@@ -54,6 +56,7 @@ const styles = {
 	subtitle: { opacity: 0.65, fontSize: 12 } as React.CSSProperties,
 	controls: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", flex: "1 1 280px", justifyContent: "flex-end" } as React.CSSProperties,
 	sort: { ...controlStyle, flex: "0 0 auto" },
+	refresh: { ...controlStyle, flex: "0 0 auto", cursor: "pointer", opacity: 0.85 } as React.CSSProperties,
 	filter: { ...controlStyle, flex: "1 1 180px", minWidth: 140, maxWidth: 340 },
 	list: { display: "flex", flexDirection: "column", borderTop: `1px solid ${border}` } as React.CSSProperties,
 	row: {
@@ -196,16 +199,28 @@ async function metaFromItem(item: MediaItem): Promise<TrackMeta> {
 	return meta;
 }
 
-/** Metadata line: genre · key · BPM · release date · date added. */
-function metaLine(row: MarkedTrackRow): string {
-	const parts: string[] = [];
-	if (row.genre !== undefined) parts.push(row.genre);
-	if (row.key !== undefined) parts.push(row.key);
-	if (row.bpm !== undefined) parts.push(`${Number.isInteger(row.bpm) ? row.bpm : Math.round(row.bpm * 10) / 10} BPM`);
-	if (row.publishedAt !== undefined) parts.push(`released ${row.publishedAt}`);
-	if (row.addedAt !== undefined) parts.push(`added ${dayStamp(row.addedAt)}`);
-	return parts.join(" · ");
+/** Metadata line pieces: genre · key (Camelot coloured) · BPM (tempo coloured) · release date · date added. */
+function metaPieces(row: MarkedTrackRow): React.ReactNode[] {
+	const parts: React.ReactNode[] = [<span key="summary">{rowSummary(row)}</span>];
+	if (row.genre !== undefined) parts.push(<span key="genre">{row.genre}</span>);
+	if (row.key !== undefined)
+		parts.push(
+			<span key="key" style={{ color: camelotColor(row.camelot), fontWeight: 600 }} title={row.camelot !== undefined ? `Camelot ${row.camelot}` : "Musical key"}>
+				{row.key}
+			</span>,
+		);
+	if (row.bpm !== undefined)
+		parts.push(
+			<span key="bpm" style={{ color: bpmColor(row.bpm), fontWeight: 600 }} title="Tempo">
+				{Number.isInteger(row.bpm) ? row.bpm : Math.round(row.bpm * 10) / 10} BPM
+			</span>,
+		);
+	if (row.publishedAt !== undefined) parts.push(<span key="published">released {row.publishedAt}</span>);
+	if (row.addedAt !== undefined) parts.push(<span key="added">added {dayStamp(row.addedAt)}</span>);
+	return parts.flatMap((part, index) => (index === 0 ? [part] : [<span key={`sep-${index}`}> · </span>, part]));
 }
+
+const TAG_POOL_ID = "waveform-seekbar-tag-pool";
 
 export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onSetTags }) => {
 	const [, setTick] = React.useState(0);
@@ -252,11 +267,13 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 	const allRows = buildMarkedRows(marksStore.tracks, metaStore.tracks);
 	const rows = sortMarkedRows(filterMarkedRows(allRows, query), sort);
 
-	// Tracks marked before metadata caching existed (or with empty meta) resolve their title/artist lazily
+	// Tracks marked before metadata caching existed (or whose key/BPM/genre lookup never ran) resolve lazily
 	const missing = allRows
-		.filter((row) => metaStore.tracks[row.id] === undefined)
+		.filter((row) => !metaStore.tracks[row.id]?.resolvedAt)
 		.map((row) => row.id)
 		.join("\n");
+	const pendingMeta = missing !== "";
+	const tagPool = Array.from(new Set(allRows.flatMap((row) => row.tags))).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
 	React.useEffect(() => {
 		if (missing === "") return;
 		const ids = missing.split("\n");
@@ -267,12 +284,20 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 				let meta: TrackMeta = { title: "", artist: "", duration: 0 };
 				try {
 					const item = await MediaItem.fromId(id);
-					if (item !== undefined) meta = await metaFromItem(item);
+					if (item !== undefined) {
+						meta = await metaFromItem(item);
+						// Track lookup can fill key/BPM when the store only had the basic fields
+						if (meta.key === undefined || meta.bpm === undefined) {
+							await item.fetchTidalMediaItem().catch(() => {});
+							meta = await metaFromItem(item);
+						}
+					}
 				} catch {
 					// Leave the fallback meta so a deleted or unavailable track isn't refetched forever
 				}
 				if (cancelled) return;
-				metaStore.tracks[id] = meta;
+				// Merge so tags, timestamps and other cached fields survive a metadata refresh
+				metaStore.tracks[id] = { ...metaStore.tracks[id], ...meta, resolvedAt: Date.now() };
 			}
 			notifyMarksChanged();
 		})();
@@ -280,6 +305,15 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 			cancelled = true;
 		};
 	}, [missing]);
+
+	/** Drop the resolved marker so every row re-reads key/BPM/genre/dates from TIDAL on the next pass. */
+	const refreshMetadata = () => {
+		for (const row of allRows) {
+			const prev = metaStore.tracks[row.id] ?? {};
+			metaStore.tracks[row.id] = { ...prev, resolvedAt: 0 };
+		}
+		notifyMarksChanged();
+	};
 
 	return (
 		<div style={{ ...styles.root, paddingBottom: footerPad }} data-marked-tracks-root>
@@ -291,6 +325,15 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 					</span>
 				</div>
 				<div style={styles.controls}>
+					<button
+						type="button"
+						style={{ ...styles.refresh, opacity: pendingMeta ? 0.5 : 0.85 }}
+						disabled={pendingMeta}
+						title="Re-read key, BPM, genre and dates from TIDAL for every marked track"
+						onClick={refreshMetadata}
+					>
+						{pendingMeta ? "Refreshing metadata…" : "Refresh metadata"}
+					</button>
 					<select style={styles.sort} value={sort} aria-label="Sort marked tracks" onChange={(event) => setSort(event.target.value as MarkedSort)}>
 						{MARKED_SORTS.map((option) => (
 							<option key={option.id} value={option.id}>
@@ -309,6 +352,11 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 					/>
 				</div>
 			</div>
+			<datalist id={TAG_POOL_ID}>
+				{tagPool.map((tag) => (
+					<option key={tag} value={tag} />
+				))}
+			</datalist>
 			{rows.length === 0 ? (
 				<div style={styles.empty}>
 					{allRows.length === 0
@@ -401,8 +449,7 @@ interface MarkedTrackItemProps {
 const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, onPlay, onSetTags, onContextMenu }) => {
 	const [editingTags, setEditingTags] = React.useState(false);
 	const [tagInput, setTagInput] = React.useState("");
-	const meta = metaLine(row);
-	const summary = rowSummary(row);
+	const meta = metaPieces(row);
 
 	const commitTags = () => {
 		const added = parseTags(tagInput);
@@ -422,7 +469,7 @@ const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, onPlay, onSetTag
 					{row.title}
 				</button>
 				<span style={styles.artist}>{row.artist !== "" ? row.artist : "Unknown artist"}</span>
-				<span style={styles.meta}>{[summary, meta].filter((part) => part !== "").join(" · ")}</span>
+				<span style={styles.meta}>{meta}</span>
 				<div style={styles.tags}>
 					{row.tags.map((tag) => (
 						<span key={tag} style={styles.tag}>
@@ -446,6 +493,7 @@ const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, onPlay, onSetTag
 						<input
 							type="text"
 							autoFocus
+							list={TAG_POOL_ID}
 							value={tagInput}
 							placeholder="tag, another"
 							aria-label={`Add tags to ${row.title}`}

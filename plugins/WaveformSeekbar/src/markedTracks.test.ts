@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addMarker, buildMarkedRows, camelotOrder, emptyMarks, filterMarkedRows, keyDisplay, normalizeTags, parseTags, rowSummary, setSlot, sortMarkedRows } from "./cues.ts";
+import { addMarker, bpmColor, buildMarkedRows, camelotColor, camelotOrder, emptyMarks, filterMarkedRows, keyDisplay, normalizeTags, parseTags, rowSummary, setSlot, sortMarkedRows } from "./cues.ts";
 
 test("buildMarkedRows lists only tracks with marks, sorted by title, with sorted chips", () => {
 	let b = setSlot(emptyMarks(), 1, 42);
@@ -160,4 +160,18 @@ test("filterMarkedRows supports field tokens alongside free text", () => {
 	assert.deepEqual(filterMarkedRows(rows, "published:2019").map((r) => r.id), ["2"]);
 	assert.deepEqual(filterMarkedRows(rows, "funk drums").map((r) => r.id), ["2"], "free text sees tags and genre");
 	assert.deepEqual(filterMarkedRows(rows, "unknown:thing").length, 0);
+});
+
+test("camelotColor and bpmColor give stable, distinct colours", () => {
+	assert.equal(camelotColor("1A"), "hsl(0 70% 58%)");
+	assert.equal(camelotColor("1B"), "hsl(0 90% 72%)");
+	assert.equal(camelotColor("8A"), "hsl(210 70% 58%)");
+	assert.notEqual(camelotColor("8A"), camelotColor("8B"));
+	assert.equal(camelotColor(undefined), undefined);
+	assert.equal(camelotColor("nope"), undefined);
+	assert.equal(bpmColor(60), "hsl(210 80% 64%)");
+	assert.equal(bpmColor(120), "hsl(105 80% 64%)");
+	assert.equal(bpmColor(200), "hsl(0 80% 64%)", "clamped at the fast end");
+	assert.equal(bpmColor(undefined), undefined);
+	assert.notEqual(bpmColor(90), bpmColor(140));
 });

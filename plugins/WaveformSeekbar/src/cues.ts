@@ -272,6 +272,8 @@ export interface TrackMeta {
 	addedAt?: number;
 	/** Epoch ms of the last mark edit. */
 	updatedAt?: number;
+	/** Epoch ms when key/BPM/genre were last looked up (or lookup failed); missing means not resolved yet. */
+	resolvedAt?: number;
 	tags?: string[];
 }
 
@@ -424,6 +426,24 @@ export function camelotOrder(camelot: string | undefined): number | undefined {
 	const n = Number(match[1]);
 	if (n < 1 || n > 12) return undefined;
 	return (match[2]!.toUpperCase() === "B" ? 100 : 0) + n;
+}
+
+/** Colour for a Camelot code: a hue per wheel position, B brighter than A. */
+export function camelotColor(camelot: string | undefined): string | undefined {
+	const order = camelotOrder(camelot);
+	if (order === undefined) return undefined;
+	const n = order % 100;
+	const hue = ((n - 1) * 30) % 360;
+	const isB = order >= 100;
+	return `hsl(${hue} ${isB ? 90 : 70}% ${isB ? 72 : 58}%)`;
+}
+
+/** Colour for a BPM value: blue for slow, green mid, orange/red for fast. */
+export function bpmColor(bpm: number | undefined): string | undefined {
+	if (bpm === undefined || !Number.isFinite(bpm)) return undefined;
+	const t = Math.min(1, Math.max(0, (bpm - 60) / 120));
+	const hue = Math.round(210 * (1 - t));
+	return `hsl(${hue} 80% 64%)`;
 }
 
 // #endregion

@@ -35,8 +35,11 @@ and **hot cues** per track.
   duration or most marks. Filter with free text or tokens (`tag:drums`, `genre:funk`,
   `key:8A`, `bpm:85-110`, `has:cues`, `has:markers`, `added:2026-12`, `published:2019`).
   Right-click a row to play it or clear its hot cues, markers or both (undoable with
-  `Cmd`/`Ctrl`+`Z`). Add comma-separated manual tags per track with the `+ tag` button; tags
-  are filterable with `tag:`. The list updates as marks change.
+  `Cmd`/`Ctrl`+`Z`). Key is colour-coded per Camelot wheel position (B brighter than A) and
+  BPM runs blue → green → orange as tempo rises. Add comma-separated manual tags per track
+  with the `+ tag` button (typing suggests existing tags); tags are filterable with `tag:`.
+  The **Refresh metadata** button re-reads key, BPM, genre and dates for every marked
+  track. The list updates as marks change.
 - **Click/drag to seek** — drag across the rail (or the gaps between controls) to scrubs
   the fill and fires a single `PlayState.seek` on release.
 
