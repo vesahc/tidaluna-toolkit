@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BAR_GAP, BAR_WIDTH, MIN_BAR_HEIGHT, barsFor, columnCount, fractionAtX } from "./paint.ts";
+import { BAR_GAP, BAR_WIDTH, MIN_BAR_HEIGHT, barsFor, columnCount, fractionAtX, markIndexAtX, markerX } from "./paint.ts";
 
 test("columnCount fits bars and gaps in the width", () => {
 	assert.equal(columnCount(300, 2, 1), 100);
@@ -48,4 +48,22 @@ test("fractionAtX clamps to 0..1", () => {
 	assert.equal(fractionAtX(50, 200), 0.25);
 	assert.equal(fractionAtX(300, 200), 1);
 	assert.equal(fractionAtX(10, 0), 0);
+});
+
+test("markerX sits on the pixel grid and clamps to the rail", () => {
+	assert.equal(markerX(0.5, 200), 100.5);
+	assert.equal(markerX(-1, 200), 0.5);
+	assert.equal(markerX(2, 200), 200.5);
+});
+
+test("markIndexAtX finds the nearest marker within the hit distance", () => {
+	const markers = [{ frac: 0.25 }, { frac: 0.5 }, { frac: 0.505 }];
+	assert.equal(markIndexAtX(markers, 50, 200), 0);
+	assert.equal(markIndexAtX(markers, 100, 200), 1, "closer to 0.5 than 0.505");
+	assert.equal(markIndexAtX(markers, 101, 200), 2);
+	assert.equal(markIndexAtX(markers, 150, 200), undefined, "nothing near 0.75");
+	assert.equal(markIndexAtX([], 100, 200), undefined);
+	assert.equal(markIndexAtX(markers, 100, 0), undefined);
+	// Just outside the 5 px hit distance
+	assert.equal(markIndexAtX(markers, 56, 200), undefined);
 });
