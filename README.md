@@ -35,7 +35,8 @@ and **hot cues** per track.
 | `Shift`+`Backspace`+`D` | Delete the marker nearest the playhead |
 | `Shift`+`Backspace`+`M` | Clear all markers on the track (hot cues stay) |
 | `Shift`+`Backspace`+`C` | Clear all hot cues on the track (markers stay) |
-| `Shift`+`Backspace`+`X` | Clear all hot cues and markers on the track |
+| `Shift`+`Backspace`+`A` | Clear all hot cues and markers on the track |
+| `Cmd`+`Z` / `Ctrl`+`Z` | Undo the last marker or hot cue edit |
 | `M` | Add a marker at the playhead |
 | `Alt`+`←` / `Alt`+`→` | Jump to the previous / next marker or cue (wraps around) |
 

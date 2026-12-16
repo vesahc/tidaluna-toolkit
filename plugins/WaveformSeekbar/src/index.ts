@@ -93,9 +93,24 @@ function marksFor(id: string): TrackMarks {
 	return stored === undefined ? emptyMarks() : normalizeMarks(stored);
 }
 
-function saveMarks(id: string, next: TrackMarks) {
+// Undo history for marker and hot cue edits (per edit, newest last)
+const undoStack: { trackId: string; marks: TrackMarks }[] = [];
+const UNDO_LIMIT = 50;
+function saveMarks(id: string, next: TrackMarks, pushUndo = true) {
+	if (pushUndo) {
+		undoStack.push({ trackId: id, marks: marksFor(id) });
+		if (undoStack.length > UNDO_LIMIT) undoStack.shift();
+	}
 	marksStore.tracks[id] = next;
 	requestDraw();
+}
+
+function undoMarks(): boolean {
+	const entry = undoStack.pop();
+	if (entry === undefined) return false;
+	marksStore.tracks[entry.trackId] = entry.marks;
+	requestDraw();
+	return true;
 }
 
 function cueAtSlot(slot: number): number | undefined {
@@ -597,6 +612,12 @@ function registerShortcuts() {
 		label: "Add a marker at the playhead",
 		action: () => (settings.hotkeys ? addMarkerAtPlayhead() : false),
 	});
+	Shortcut.register(unloads, {
+		id: "waveform-seekbar.undo",
+		keys: ["Meta+Z", "Ctrl+Z"],
+		label: "Undo the last marker or hot cue edit",
+		action: () => (settings.hotkeys ? undoMarks() : false),
+	});
 	// Jump between every marker and cue on the track. Alt+Arrow is the default because
 	// PlayerKeyScroller (the shift+arrow skip plugin) owns Shift+ArrowLeft/Right.
 	Shortcut.register(unloads, {
@@ -640,8 +661,8 @@ function onKeyDown(event: KeyboardEvent) {
 		backspaceHeld = true;
 		return;
 	}
-	if (backspaceHeld && event.shiftKey && "mxcd".includes(event.key.toLowerCase())) {
-		// Shift+Backspace: +D deletes the nearest marker, +M clears markers, +C clears hot cues, +X clears both
+	if (backspaceHeld && event.shiftKey && "macd".includes(event.key.toLowerCase())) {
+		// Shift+Backspace: +D deletes the nearest marker, +M clears markers, +C clears hot cues, +A clears all
 		if (Shortcut.isTyping(event) || Shortcut.isInPopup(event)) return;
 		if (trackId === undefined) return;
 		const marks = marksFor(trackId);

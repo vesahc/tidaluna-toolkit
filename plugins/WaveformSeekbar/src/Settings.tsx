@@ -42,7 +42,10 @@ export const Settings = () => {
 							<b>Shift+Backspace+C</b> — clear all hot cues on the track
 						</li>
 						<li>
-							<b>Shift+Backspace+X</b> — clear all hot cues and markers on the track
+							<b>Shift+Backspace+A</b> — clear all hot cues and markers on the track
+						</li>
+						<li>
+							<b>Cmd/Ctrl + Z</b> — undo the last marker or hot cue edit
 						</li>
 					</ul>
 				}
