@@ -5,6 +5,7 @@ import {
 	clearSlot,
 	emptyMarks,
 	getSlot,
+	nextCheckpoint,
 	normalizeMarks,
 	removeMarkerAt,
 	setSlot,
@@ -14,7 +15,7 @@ import {
 } from "./cues";
 import { peaksFromAudio } from "./decode";
 import { resolveDigitChord } from "./keys";
-import { RAIL_HEIGHT, columnCount, fractionAtX, paintRail, type MarkerGlyph, type RailColors } from "./paint";
+import { RAIL_HEIGHT, columnCount, fractionAtX, markIndexAtX, paintRail, type MarkerGlyph, type RailColors } from "./paint";
 import { PEAK_BUCKETS, packPeaks, shapeColumns, unpackPeaks } from "./peaks";
 import { fetchTrackBytes } from "./stream.native";
 
@@ -109,6 +110,35 @@ function clearCue(slot: number) {
 	if (next === marks) return false;
 	saveMarks(trackId, next);
 	return true;
+}
+
+/** Seek to an absolute time and hold the position there until the next player signal. */
+function seekTo(time: number) {
+	PlayState.seek(time);
+	lastPosition = time;
+	lastSignalAt = performance.now();
+	requestDraw();
+}
+
+/** Jump to the next (1) or previous (-1) cue slot or labelled marker; wraps around the track. */
+function jumpCheckpoint(direction: 1 | -1): boolean {
+	if (trackId === undefined || duration <= 0) return false;
+	const time = nextCheckpoint(marksFor(trackId), livePosition(), direction);
+	if (time === undefined) return false;
+	seekTo(time);
+	return true;
+}
+
+/** Every marker the rail draws for the current track: cue slots and labelled markers. */
+function glyphsFor(): MarkerGlyph[] {
+	if (trackId === undefined || duration <= 0) return [];
+	const marks = marksFor(trackId);
+	const glyphs: MarkerGlyph[] = [];
+	marks.slots.forEach((time, i) => {
+		if (time !== null) glyphs.push({ slot: i + 1, frac: time / duration });
+	});
+	marks.markers.forEach((marker, index) => glyphs.push({ frac: marker.time / duration, label: marker.label, markerIndex: index }));
+	return glyphs;
 }
 
 // #endregion
@@ -263,16 +293,20 @@ function drawRail() {
 	const position = scrubFrac !== null && duration > 0 ? scrubFrac * duration : livePosition();
 	const playedFrac = duration > 0 ? Math.min(1, Math.max(0, position / duration)) : 0;
 
-	const glyphs: MarkerGlyph[] = [];
-	const marks = trackId === undefined ? undefined : marksFor(trackId);
-	if (marks !== undefined && duration > 0) {
-		marks.slots.forEach((time, i) => {
-			if (time !== null) glyphs.push({ slot: i + 1, frac: time / duration, active: scrubFrac !== null ? scrubFrac >= time / duration : livePosition() >= time });
-		});
-		for (const marker of marks.markers) glyphs.push({ frac: marker.time / duration });
-	}
+	const glyphs = glyphsFor();
+	const hoverMarker = hoverFrac === null ? undefined : markIndexAtX(glyphs, hoverFrac * width, width);
 
-	paintRail(ctx, { width, height, columns, playedFrac, colors: railColors(), markers: glyphs, hoverFrac });
+	paintRail(ctx, {
+		width,
+		height,
+		columns,
+		playedFrac,
+		colors: railColors(),
+		markers: glyphs,
+		hoverFrac,
+		hoverMarker,
+		revealLabels: hoverFrac !== null,
+	});
 }
 
 function requestDraw() {
@@ -339,16 +373,18 @@ function onPointerLeave() {
 }
 
 function onContextMenu(event: MouseEvent) {
-	if (trackId === undefined || rail === undefined) return;
+	if (trackId === undefined || rail === undefined || duration <= 0) return;
 	const rect = rail.getBoundingClientRect();
-	const x = event.clientX - rect.left;
-	const width = rect.width;
-	const near = 6;
-	const marks = marksFor(trackId);
-	const index = marks.markers.findIndex((m) => duration > 0 && Math.abs((m.time / duration) * width - x) <= near);
-	if (index === -1) return;
+	const glyphs = glyphsFor();
+	const index = markIndexAtX(glyphs, event.clientX - rect.left, rect.width);
+	if (index === undefined) return;
+	const glyph = glyphs[index]!;
 	event.preventDefault();
-	saveMarks(trackId, removeMarkerAt(marks, index));
+	if (glyph.slot !== undefined) {
+		clearCue(glyph.slot);
+	} else if (glyph.markerIndex !== undefined) {
+		saveMarks(trackId, removeMarkerAt(marksFor(trackId), glyph.markerIndex));
+	}
 }
 
 // #endregion
@@ -370,10 +406,7 @@ function registerShortcuts() {
 			action: () => {
 				const time = cueAtSlot(slot);
 				if (time === undefined) return false;
-				PlayState.seek(time);
-				lastPosition = time;
-				lastSignalAt = performance.now();
-				requestDraw();
+				seekTo(time);
 				return true;
 			},
 		});
@@ -384,6 +417,20 @@ function registerShortcuts() {
 			action: () => setCue(slot),
 		});
 	}
+	// Jump between every marker and cue on the track. Alt+Arrow is the default because
+	// PlayerKeyScroller (the shift+arrow skip plugin) owns Shift+ArrowLeft/Right.
+	Shortcut.register(unloads, {
+		id: "waveform-seekbar.mark.prev",
+		keys: ["Alt+ArrowLeft", "["],
+		label: "Jump to previous marker or cue",
+		action: () => jumpCheckpoint(-1),
+	});
+	Shortcut.register(unloads, {
+		id: "waveform-seekbar.mark.next",
+		keys: ["Alt+ArrowRight", "]"],
+		label: "Jump to next marker or cue",
+		action: () => jumpCheckpoint(1),
+	});
 }
 
 function onKeyDown(event: KeyboardEvent) {
