@@ -52,6 +52,8 @@ export const unloads = new Set<LunaUnload>();
 const PEAKS_N = PEAK_BUCKETS;
 /** When the rail can't find the footer/progress bar it retries this often (ms). */
 const LOOKUP_INTERVAL_MS = 500;
+/** Breathing room (px) left between the lifted playback / right-side rows and the rail top. */
+const CONTROLS_CLEARANCE_LIFT = 8;
 
 // #region Track state
 
@@ -909,16 +911,20 @@ function layoutRail(): boolean {
 		waveWidth = rect.width;
 		// Waveform centred on the time labels / seekbar row
 		canvasTop = centreY - RAIL_HEIGHT / 2;
-		// Lift the playback controls row only as much as it needs to clear the rail top
+		// Lift the playback controls row: always enough to clear the rail by a little, never past the footer top
 		const controlsEl = (Array.from(section.children) as HTMLElement[]).find(
 			(child) => child !== row && !child.contains(bar) && child.getBoundingClientRect().height >= 24,
 		);
 		if (settings.liftControls && controlsEl !== undefined) {
 			const cr = controlsEl.getBoundingClientRect();
-			const needed = cr.bottom + 2 - canvasTop;
-			const room = cr.top - footerRect.top - 2;
-			const extra = Math.min(Math.max(0, Math.ceil(needed)), Math.max(0, room));
-			controlsShift = applyShift(controlsShift, controlsEl, extra);
+			const shift = controlsShift !== undefined && controlsShift.el === controlsEl ? controlsShift.shift : 0;
+			// Measure against TIDAL's own placement so the target is a total, not a per-frame delta
+			const unliftedTop = cr.top + shift;
+			const unliftedBottom = cr.bottom + shift;
+			const maxShift = Math.max(0, Math.floor(unliftedTop - footerRect.top - 2));
+			const clearance = Math.max(0, Math.ceil(unliftedBottom + 2 - canvasTop));
+			const target = Math.min(clearance + CONTROLS_CLEARANCE_LIFT, maxShift);
+			controlsShift = applyShift(controlsShift, controlsEl, target - shift);
 		} else {
 			// Lifting turned off: put TIDAL's playback controls back where they were
 			controlsShift = restoreShift(controlsShift);

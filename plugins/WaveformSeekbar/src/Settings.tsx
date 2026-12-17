@@ -93,7 +93,7 @@ export const Settings = () => {
 			</LunaSelectSetting>
 			<LunaSwitchSetting
 				title="Lift playback controls"
-				desc="Move TIDAL's playback buttons up a few pixels so the rail clears them. Turn off to keep TIDAL's layout untouched."
+				desc="Move TIDAL's playback buttons up to clear the rail with a little extra breathing room. Turn off to keep TIDAL's layout untouched."
 				checked={liftControls}
 				onChange={(_, checked) => {
 					setLiftControls((settings.liftControls = checked));
