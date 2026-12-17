@@ -6,6 +6,7 @@ import {
 	followViewport,
 	FULL_VIEWPORT,
 	isZoomed,
+	markerAtTrackFrac,
 	MIN_VIEW_SPAN,
 	normalizeViewport,
 	panViewport,
@@ -96,6 +97,24 @@ test("viewFrac and trackFrac are inverses inside the viewport and clamp outside"
 	assert.ok(Math.abs(trackFrac(view, viewFrac(view, 0.6)) - 0.6) < 1e-9);
 	assert.equal(trackFrac(view, -1), 0.25);
 	assert.equal(trackFrac(view, 2), 0.75);
+});
+
+test("markerAtTrackFrac projects glyph track fractions through the zoom window", () => {
+	const glyphs = [{ frac: 0.3 }, { frac: 0.5 }];
+	// Unzoomed: pointer at 0.5 track is at 0.5 screen
+	assert.equal(markerAtTrackFrac(glyphs, 0.5, FULL_VIEWPORT, 1000, 6), 1);
+	assert.equal(markerAtTrackFrac(glyphs, 0.5 + 0.004, FULL_VIEWPORT, 1000, 6), 1);
+	assert.equal(markerAtTrackFrac(glyphs, 0.5 + 0.02, FULL_VIEWPORT, 1000, 6), undefined);
+	// Zoomed to 0.25..0.75, width 1000: glyph 0.3 sits at 100 px, 0.5 at 500 px
+	const view = { start: 0.25, end: 0.75 };
+	assert.equal(markerAtTrackFrac(glyphs, 0.3, view, 1000, 6), 0);
+	assert.equal(markerAtTrackFrac(glyphs, 0.302, view, 1000, 6), 0); // 0.002 track = 4 px in the window
+	assert.equal(markerAtTrackFrac(glyphs, 0.304, view, 1000, 6), undefined); // 8 px > 6 px tolerance
+	assert.equal(markerAtTrackFrac(glyphs, 0.5, view, 1000, 6), 1);
+	// A glyph outside the zoom window is never hit, even at the pointer's track fraction
+	assert.equal(markerAtTrackFrac(glyphs, 0.1, view, 1000, 6), undefined);
+	// And a glyph inside the window can't be grabbed from a pointer outside it
+	assert.equal(markerAtTrackFrac(glyphs, 0.9, view, 1000, 6), undefined);
 });
 
 test("visibleBuckets slices the peaks shown in the window", () => {

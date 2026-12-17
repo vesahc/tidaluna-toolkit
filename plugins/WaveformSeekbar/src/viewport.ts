@@ -101,6 +101,35 @@ export function zoomFactor(view: Viewport): number {
 	return span > 0 ? 1 / span : 1;
 }
 
+/**
+ * Index of the marker/hot-cue glyph nearest `frac` (a TRACK fraction) on a rail showing `view`,
+ * within `tolerancePx`; undefined when the mark is outside the window or farther than that.
+ * Glyph `frac`s are track fractions, so they are projected through the viewport before comparing
+ * with the pointer's on-screen position — the same space the rail is painted in.
+ */
+export function markerAtTrackFrac(
+	glyphs: readonly { frac: number }[],
+	frac: number,
+	view: Viewport,
+	width: number,
+	tolerancePx: number,
+): number | undefined {
+	if (width <= 0) return undefined;
+	const screen = viewFrac(view, frac);
+	if (screen < 0 || screen > 1) return undefined;
+	const x = screen * width;
+	let best: number | undefined;
+	let bestDistance = Infinity;
+	for (let i = 0; i < glyphs.length; i++) {
+		const distance = Math.abs(viewFrac(view, glyphs[i]!.frac) * width - x);
+		if (distance <= tolerancePx && distance < bestDistance) {
+			best = i;
+			bestDistance = distance;
+		}
+	}
+	return best;
+}
+
 /** Slice of bucket values (0..1 across the track) visible in the viewport, at least one bucket. */
 export function visibleBuckets(peaks: readonly number[], view: Viewport): number[] {
 	const n = peaks.length;

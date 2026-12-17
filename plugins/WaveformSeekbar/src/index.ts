@@ -29,12 +29,12 @@ import { fetchTrackGenresV2 } from "./genres";
 import { resolveDigitChord } from "./keys";
 import { marksStore, metaStore, notifyMarksChanged } from "./marksStore";
 import { initMarkedTracksPage } from "./markedTracksPage";
-import { LABEL_BAND, RAIL_HEIGHT, columnCount, fractionAtX, markIndexAtX, paintRail, type MarkerGlyph, type RailColors } from "./paint";
+import { LABEL_BAND, MARKER_HIT_PX, RAIL_HEIGHT, columnCount, fractionAtX, markIndexAtX, paintRail, type MarkerGlyph, type RailColors } from "./paint";
 import { PEAK_BUCKETS, packPeaks, shapeColumns, unpackPeaks } from "./peaks";
 import { settings } from "./settingsStore";
 import { fetchTrackBytes } from "./stream.native";
 import { onSettingsChanged } from "./runtime";
-import { followViewport, FULL_VIEWPORT, isZoomed, panViewport, trackFrac, viewFrac, visibleBuckets, zoomViewport, type Viewport } from "./viewport";
+import { followViewport, FULL_VIEWPORT, isZoomed, markerAtTrackFrac, panViewport, trackFrac, viewFrac, visibleBuckets, zoomViewport, type Viewport } from "./viewport";
 
 export { Settings } from "./Settings";
 
@@ -787,9 +787,7 @@ function drawRail() {
 
 /** Marker index under a track fraction, in the current zoom window; undefined when none is near. */
 function hitMark(glyphs: readonly MarkerGlyph[], frac: number): number | undefined {
-	const screen = viewFrac(viewport, frac);
-	if (screen < 0 || screen > 1) return undefined;
-	return markIndexAtX(glyphs, screen * waveWidth, waveWidth);
+	return markerAtTrackFrac(glyphs, frac, viewport, waveWidth, MARKER_HIT_PX);
 }
 
 /** Wheel over the rail: zoom around the pointer, pan while zoomed with horizontal scroll / Shift. */
