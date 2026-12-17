@@ -129,6 +129,24 @@ export function setMarkerLabel(marks: TrackMarks, index: number, label: string |
 	return { slots: [...marks.slots], markers };
 }
 
+/**
+ * Turn markers into hot cues, earliest first, filling the lowest-numbered free slots only
+ * (an occupied slot is never overwritten). Markers that don't fit stay as markers. Returns
+ * the same object when there are no markers or no free slots.
+ */
+export function promoteMarkers(marks: TrackMarks): TrackMarks {
+	if (marks.markers.length === 0) return marks;
+	const slots = [...marks.slots];
+	const free: number[] = [];
+	for (let i = 0; i < SLOTS; i++) if (slots[i] === null) free.push(i);
+	if (free.length === 0) return marks;
+	const sorted = [...marks.markers].sort((a, b) => a.time - b.time);
+	const take = Math.min(free.length, sorted.length);
+	for (let i = 0; i < take; i++) slots[free[i]!] = roundMs(sorted[i]!.time);
+	const remaining = sorted.slice(take).map((m) => ({ ...m }));
+	return { slots, markers: remaining };
+}
+
 /** A cue slot or marker picked out by position/time: what an edit or nudge acts on. */
 export interface MarkTarget {
 	time: number;

@@ -34,6 +34,8 @@ export interface MarkedTracksProps {
 	onSetTags: (id: string, tags: string[]) => void;
 	/** Rename a marker's label (undefined or empty clears it); markerIndex is the marker's position in time order. */
 	onSetLabel: (id: string, markerIndex: number, label: string | undefined) => void;
+	/** Turn a track's markers into hot cues, earliest first, filling the lowest free slots. */
+	onPromote: (id: string) => void;
 }
 
 const mono = "JetBrains Mono, ui-monospace, monospace";
@@ -344,7 +346,7 @@ function datesLine(row: MarkedTrackRow): string {
 const TAG_POOL_ID = "waveform-seekbar-tag-pool";
 const MARKER_LABEL_POOL_ID = "waveform-seekbar-marker-label-pool-marked";
 
-export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onSetTags, onSetLabel }) => {
+export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onSetTags, onSetLabel, onPromote }) => {
 	const [, setTick] = React.useState(0);
 	const [query, setQuery] = React.useState("");
 	const [sort, setSort] = React.useState<MarkedSort>("title");
@@ -800,6 +802,26 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 							</div>
 						)}
 					</div>
+					{(() => {
+						const markerCount = menu.row.chips.filter((chip) => chip.kind === "marker").length;
+						const freeSlots = Math.max(0, 10 - menu.row.chips.filter((chip) => chip.kind === "slot").length);
+						const promote = Math.min(markerCount, freeSlots);
+						if (promote === 0) return null;
+						return (
+							<button
+								type="button"
+								role="menuitem"
+								style={styles.menuItem}
+								title={`Turn the earliest ${promote} marker${promote === 1 ? "" : "s"} into hot cue${promote === 1 ? "" : "s"} in the lowest free slot${freeSlots === 1 ? "" : "s"}; any remaining markers stay markers`}
+								onClick={() => {
+									onPromote(menu.row.id);
+									setMenu(undefined);
+								}}
+							>
+								Promote {promote} marker{promote === 1 ? "" : "s"} to hot cue{promote === 1 ? "" : "s"}
+							</button>
+						);
+					})()}
 					{menu.row.chips.some((chip) => chip.kind === "slot") && (
 						<button
 							type="button"

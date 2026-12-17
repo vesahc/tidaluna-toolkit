@@ -36,7 +36,9 @@ and **hot cues** per track.
   that mark. A marker chip has a label half: click it (or `+ label`) to rename the marker
   inline right on the page (Enter/blur saves, Escape cancels, empty clears; existing labels
   autocomplete) — no need to hit the notch on the rail; rename on the rail still works too.
-  Sort by title, artist, recently edited, date added, date published, BPM, key,
+  Right-click a row → `Promote N markers to hot cues` turns the earliest markers
+  into hot cues in the lowest free slots (never overwriting an occupied slot; markers that
+  don't fit stay markers; undoable with `Cmd`/`Ctrl`+`Z`). Sort by title, artist, recently edited, date added, date published, BPM, key,
   duration or most marks, with an arrow button to flip ascending/descending. Filter with free text or tokens (`tag:drums`, `label:drop` marker labels, `genre:funk`,
   `key:8A`, `key:7A-9A` Camelot range, `compat:8A` harmonic neighbours, `bpm:85-110`, `has:cues`, `has:markers`, `has:label`, `added:2026-12`, `published:2019`).
   Right-click a row to play it, find compatible keys, pin it to a view, or clear its hot
