@@ -17,6 +17,7 @@ import {
 	nearestMarkerIndex,
 	nextCheckpoint,
 	normalizeMarks,
+	promoteMarkers,
 	removeMarkerAt,
 	setMarkerLabel,
 	setSlot,
@@ -192,6 +193,37 @@ test("setMarkerLabel trims, cuts, removes on empty and ignores unchanged values"
 	const cleared = setMarkerLabel(labelled, 0, "   ");
 	assert.deepEqual(cleared.markers, [{ time: 10 }]);
 	assert.equal(setMarkerLabel(m, 3, "nope"), m);
+});
+
+test("promoteMarkers fills the lowest free slots, earliest markers first, and leaves the rest", () => {
+	// Slots 2 and 10 taken; markers at 5, 10, 20, 30 → slots 1, 3, 4, 5 fill earliest-first
+	let m = setSlot(emptyMarks(), 2, 100);
+	m = setSlot(m, 10, 110);
+	m = addMarker(m, 30, "c");
+	m = addMarker(m, 5, "a");
+	m = addMarker(m, 20, "b");
+	m = addMarker(m, 10, "aa");
+	const next = promoteMarkers(m);
+	assert.deepEqual(next.slots, [5, 100, 10, 20, 30, null, null, null, null, 110]);
+	assert.deepEqual(next.markers, []);
+	// No markers: returns the same object
+	const noMarkers = setSlot(emptyMarks(), 1, 3);
+	assert.equal(promoteMarkers(noMarkers), noMarkers);
+	// More markers than free slots: earliest fill the gaps, the rest stay markers
+	let few = emptyMarks();
+	for (let s = 1; s <= 9; s++) few = setSlot(few, s, s * 10);
+	few = addMarker(addMarker(addMarker(few, 50, "late"), 5, "early"), 20, "mid");
+	const promoted = promoteMarkers(few);
+	assert.equal(promoted.slots[9], 5, "only slot 10 is free, so the earliest marker takes it");
+	assert.deepEqual(promoted.markers, [
+		{ time: 20, label: "mid" },
+		{ time: 50, label: "late" },
+	]);
+	// All slots full: no-op
+	let full = emptyMarks();
+	for (let s = 1; s <= SLOTS; s++) full = setSlot(full, s, s);
+	const blocked = addMarker(full, 99, "x");
+	assert.equal(promoteMarkers(blocked), blocked);
 });
 
 test("nearestMark picks the closest mark, hot cue winning ties, and honours maxDistance", () => {

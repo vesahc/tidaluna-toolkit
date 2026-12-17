@@ -16,6 +16,7 @@ import {
 	nextCheckpoint,
 	normalizeMarks,
 	normalizeTags,
+	promoteMarkers,
 	removeMarkerAt,
 	setMarkerLabel,
 	setSlot,
@@ -263,6 +264,13 @@ function clearTrackMarks(id: string, what: "markers" | "cues" | "all"): void {
 		return;
 	}
 	if (marks.slots.some((slot) => slot !== null)) saveMarks(id, { slots: emptyMarks().slots, markers: [...marks.markers] });
+}
+
+/** Promote markers to hot cues from the Marked tracks page; goes through saveMarks so undo covers it. */
+function promoteTrackMarkers(id: string): void {
+	const marks = marksFor(id);
+	const next = promoteMarkers(marks);
+	if (next !== marks) saveMarks(id, next);
 }
 
 /** Replace a track's manual tags from the Marked tracks page. */
@@ -1330,7 +1338,7 @@ registerShortcuts();
 
 // #region Marked tracks page
 
-initMarkedTracksPage(unloads, { onPlay: playMarkedTrack, onClear: clearTrackMarks, onSetTags: setTrackTags, onSetLabel: setTrackMarkerLabel });
+initMarkedTracksPage(unloads, { onPlay: playMarkedTrack, onClear: clearTrackMarks, onSetTags: setTrackTags, onSetLabel: setTrackMarkerLabel, onPromote: promoteTrackMarkers });
 
 // #endregion
 
