@@ -1,15 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import pkg from "../package.json" with { type: "json" };
 import {
 	buildExportSet,
+	buildZip,
 	chapterTime,
 	exportChapters,
 	exportJson,
 	exportM3U,
 	exportRekordboxXml,
 	fileNameDate,
+	PRODUCT_VERSION,
 	renderExport,
+	renderZip,
 	rowsForExport,
 	xmlEscape,
 	type ExportSet,
@@ -137,6 +141,7 @@ test("exportRekordboxXml maps hot cues 1-8 to A-H, 9-10 and markers to memory cu
 	]);
 	const xml = exportRekordboxXml(set, "Crate & co");
 	assert.ok(xml.startsWith(`<?xml version="1.0" encoding="UTF-8"?>\n<DJ_PLAYLISTS Version="1.0.0">`));
+	assert.ok(xml.includes(`	<PRODUCT Name="tidaluna-toolkit" Version="${PRODUCT_VERSION}" Company="vesahc"/>`));
 	assert.ok(xml.includes(`Name="Tom &amp; &quot;Jerry&quot; &lt;live&gt;"`));
 	assert.ok(xml.includes(`Artist="James Brown" Genre="Funk" TotalTime="300" AverageBpm="105" Tonality="Am" Year="1970"`));
 	assert.ok(xml.includes(`<POSITION_MARK Name="Cue 1" Type="0" Start="1" Num="0"/>`));
@@ -147,7 +152,7 @@ test("exportRekordboxXml maps hot cues 1-8 to A-H, 9-10 and markers to memory cu
 	assert.ok(xml.includes(`<POSITION_MARK Name="M2" Type="0" Start="30" Num="-1"/>`));
 	assert.ok(xml.includes(`<COLLECTION Entries="1">`));
 	assert.ok(xml.includes(`<NODE Name="Crate &amp; co" Type="1" KeyType="0" Entries="1">`));
-	assert.ok(xml.includes(`<TRACK Key="100"/>`));
+	assert.ok(xml.includes(`\n				<TRACK Key="100"/>\n			</NODE>`));
 	assert.ok(xml.trimEnd().endsWith(`</DJ_PLAYLISTS>`));
 });
 
@@ -174,4 +179,63 @@ test("renderExport names files per format and track count", () => {
 	assert.equal(renderExport(one, "rekordbox", date).fileName, "cue-set-track-100-2026-12-16.xml");
 	assert.equal(renderExport(one, "rekordbox", date).content, exportRekordboxXml(one));
 	assert.equal(fileNameDate(date), "2026-12-16");
+});
+
+test("PRODUCT_VERSION stays in sync with the plugin package.json", () => {
+	assert.equal(PRODUCT_VERSION, pkg.version);
+});
+
+const u16 = (bytes: Uint8Array, at: number) => bytes[at]! | (bytes[at + 1]! << 8);
+const u32 = (bytes: Uint8Array, at: number) => (bytes[at]! | (bytes[at + 1]! << 8) | (bytes[at + 2]! << 16) | (bytes[at + 3]! << 24)) >>> 0;
+const ascii = (bytes: Uint8Array, at: number, len: number) => new TextDecoder().decode(bytes.subarray(at, at + len));
+
+test("renderZip writes a readable store-only archive with all four formats", () => {
+	const date = new Date(2026, 11, 16, 12, 0, 0);
+	const set = doc();
+	const zip = renderZip(set, date);
+	assert.equal(zip.fileName, "cue-set-track-100-2026-12-16.zip");
+	assert.equal(zip.mimeType, "application/zip");
+
+	// Walk the local headers and decode each stored entry.
+	const entries: { name: string; crc: number; data: string }[] = [];
+	let pos = 0;
+	while (u32(zip.bytes, pos) === 0x04034b50) {
+		const method = u16(zip.bytes, pos + 8);
+		const crc = u32(zip.bytes, pos + 14);
+		const size = u32(zip.bytes, pos + 18);
+		const nameLen = u16(zip.bytes, pos + 26);
+		const extraLen = u16(zip.bytes, pos + 28);
+		const name = ascii(zip.bytes, pos + 30, nameLen);
+		const start = pos + 30 + nameLen + extraLen;
+		entries.push({ name, crc, data: new TextDecoder().decode(zip.bytes.subarray(start, start + size)) });
+		assert.equal(method, 0);
+		pos = start + size;
+	}
+	assert.deepEqual(
+		entries.map((entry) => entry.name),
+		[
+			"cue-set-track-100-2026-12-16.json",
+			"cue-set-track-100-2026-12-16.m3u",
+			"cue-set-track-100-2026-12-16.txt",
+			"cue-set-track-100-2026-12-16.xml",
+		],
+	);
+	assert.equal(entries[0]!.data, exportJson(set));
+	assert.equal(entries[1]!.data, exportM3U(set));
+	assert.equal(entries[2]!.data, exportChapters(set));
+	assert.equal(entries[3]!.data, exportRekordboxXml(set));
+	// CRC-32 of the bytes "hello" is 0x3610a686 — sanity-check our CRC via buildZip.
+	const hello = buildZip([{ name: "a.txt", content: "hello" }], date);
+	assert.equal(u32(hello, 14), 0x3610a686);
+
+	// Walk the central directory that follows the local entries, then the EOCD record.
+	let central = pos;
+	for (let seen = 0; seen < 4; seen++) {
+		assert.equal(u32(zip.bytes, central), 0x02014b50);
+		central += 46 + u16(zip.bytes, central + 28);
+	}
+	assert.equal(u32(zip.bytes, central), 0x06054b50);
+	assert.equal(u16(zip.bytes, central + 10), 4);
+	assert.equal(u32(zip.bytes, central + 16), pos); // central directory offset
+	assert.equal(central + 22, zip.bytes.length);
 });

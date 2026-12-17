@@ -1,7 +1,7 @@
 import React from "react";
 
 import type { MarkedTrackRow } from "./cues";
-import { buildExportSet, renderExport, type ExportFormat } from "./exportSet";
+import { buildExportSet, renderExport, renderZip } from "./exportSet";
 
 export interface ExportDialogProps {
 	/** Rows to export, in display order. */
@@ -69,12 +69,17 @@ const styles = {
 };
 
 interface FormatOption {
-	format: ExportFormat;
+	format: "zip" | "json" | "m3u" | "chapters" | "rekordbox";
 	name: string;
 	description: string;
 }
 
 const FORMATS: FormatOption[] = [
+	{
+		format: "zip",
+		name: "All formats (.zip)",
+		description: "One archive with the JSON, M3U, chapter text and Rekordbox XML files.",
+	},
 	{
 		format: "json",
 		name: "Cue set JSON",
@@ -97,8 +102,8 @@ const FORMATS: FormatOption[] = [
 	},
 ];
 
-function downloadFile(fileName: string, content: string, mimeType: string): void {
-	const url = URL.createObjectURL(new Blob([content], { type: `${mimeType};charset=utf-8` }));
+function downloadBlob(fileName: string, mimeType: string, parts: BlobPart[]): void {
+	const url = URL.createObjectURL(new Blob(parts, { type: mimeType }));
 	const anchor = document.createElement("a");
 	anchor.href = url;
 	anchor.download = fileName;
@@ -123,8 +128,14 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ rows, onClose }) => 
 
 	const save = (option: FormatOption) => {
 		const doc = buildExportSet(rows);
+		if (option.format === "zip") {
+			const zip = renderZip(doc);
+			downloadBlob(zip.fileName, zip.mimeType, [new Uint8Array(zip.bytes)]);
+			setStatus(`Saved ${zip.fileName}`);
+			return;
+		}
 		const file = renderExport(doc, option.format);
-		downloadFile(file.fileName, file.content, file.mimeType);
+		downloadBlob(file.fileName, file.mimeType, [file.content]);
 		setStatus(`Saved ${file.fileName}`);
 	};
 

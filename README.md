@@ -52,7 +52,9 @@ and **hot cues** per track.
   order or appends them to one of your existing playlists.
 - **Export cue sets** — `Export view…` (every track currently shown), `Export selection…`
   (ticked rows) or right-click a row → `Export cue set…` opens a dialog that saves the cue
-  set in four formats:
+  set in one of these formats:
+  - **All formats (.zip)** — a single archive holding the JSON, M3U, chapter text and
+    Rekordbox XML files below (stored/uncompressed; opens in Finder, `unzip`, etc.).
   - **Cue set JSON** — the canonical document: track id, title/artist, duration, BPM, Camelot
     and musical key, genre, tags, release date, hot cues as a slot → seconds map, and markers
     as `{ time, label? }` in time order (`format: "tidaluna-cue-set"`, `version: 1`).
