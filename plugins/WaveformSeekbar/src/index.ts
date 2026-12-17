@@ -707,7 +707,12 @@ function layoutRail(): boolean {
 	}
 	const rect = trackRect(bar);
 	if (rect.width < 40 || rect.height <= 0 || rect.bottom < 0 || rect.top > innerHeight) {
+		// Off-screen or zero-sized (window minimized / hidden): show TIDAL's own bar again and
+		// release any shift so nothing is left half-applied when the window comes back.
 		if (rail !== undefined) rail.style.display = "none";
+		restoreStock();
+		controlsShift = restoreShift(controlsShift);
+		compactShift = restoreShift(compactShift);
 		return false;
 	}
 	if (!settings.enabled) {
@@ -1470,13 +1475,25 @@ initMarkedTracksPage(unloads, {
 
 // #endregion
 
+/** Re-measure and redraw at once after the window is shown again (minimize / hide / focus). */
+function wake() {
+	lastLookup = 0;
+	if (settings.enabled) startLoop();
+	requestDraw();
+}
 window.addEventListener("keydown", onKeyDown, true);
-window.addEventListener("resize", requestDraw);
+window.addEventListener("resize", wake);
+window.addEventListener("focus", wake);
+window.addEventListener("pageshow", wake);
+document.addEventListener("visibilitychange", wake);
 unloads.add(() => {
 	cancelPrefetch();
 	closeLabelEditor(false);
 	window.removeEventListener("keydown", onKeyDown, true);
-	window.removeEventListener("resize", requestDraw);
+	window.removeEventListener("resize", wake);
+	window.removeEventListener("focus", wake);
+	window.removeEventListener("pageshow", wake);
+	document.removeEventListener("visibilitychange", wake);
 });
 
 MediaItem.onMediaTransition(unloads, (item) => setTrack(item));
