@@ -32,7 +32,7 @@ import { peaksFromAudio } from "./decode";
 import { fetchTrackGenresV2 } from "./genres";
 import { resolveDigitChord } from "./keys";
 import { marksStore, metaStore, notifyMarksChanged } from "./marksStore";
-import { initMarkedTracksPage } from "./markedTracksPage";
+import { initMarkedTracksPage, setMarkedTracksPageVisible } from "./markedTracksPage";
 import { LABEL_BAND, MARKER_HIT_PX, RAIL_HEIGHT, columnCount, fractionAtX, markIndexAtX, paintRail, type MarkerGlyph, type RailColors } from "./paint";
 import { PEAK_BUCKETS, packPeaks, shapeColumns, unpackPeaks } from "./peaks";
 import { settings } from "./settingsStore";
@@ -1488,6 +1488,8 @@ const initial = await MediaItem.fromPlaybackContext().catch((err) => {
 if (initial !== undefined) setTrack(initial);
 
 const offSettings = onSettingsChanged(() => {
+	// Restoring a backup or Settings changes can toggle the Marked tracks page
+	setMarkedTracksPageVisible(settings.showMarkedTracks !== false);
 	if (!settings.zoom) viewport = FULL_VIEWPORT;
 	if (!settings.enabled) {
 		cancelPrefetch();

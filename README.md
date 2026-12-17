@@ -96,6 +96,13 @@ and **hot cues** per track.
   missing locally and tags are unioned (existing tags survive). Unknown format/version is
   refused with a message; invalid tracks are skipped and reported. The status line shows
   `N new, M updated, K unchanged, J skipped`; imported edits are not pushed onto the undo stack.
+- **Data backup** — `Backup data…` saves one `waveform-seekbar-backup-YYYY-MM-DD.json`
+  containing every track's marks (`slots`, `markers`, `slotLabels`), cached metadata/tags,
+  saved views and the plugin settings (waveform peaks are derived and excluded).
+  `Restore backup…` reads such a file: backup entries replace local marks/metadata for those
+  track ids, merge views by id (same id replaced, new ones appended) and re-apply the saved
+  settings; tracks and views that only exist locally are kept. Status line reports
+  `N replaced, M added tracks, K views merged`.
 - **Click/drag to seek** — drag across the rail (or the gaps between controls) to scrubs
   the fill and fires a single `PlayState.seek` on release.
 - **Wheel zoom** — scroll the wheel over the rail to zoom around the pointer (up to 50×
@@ -169,8 +176,8 @@ peaks are keyed by TIDAL track ID, views are a list:
 
 Cues and markers live only on this machine/profile; they survive TIDAL updates and
 plugin reinstalls, not clearing TIDAL's site data. Export is in the Marked tracks page
-(JSON, M3U, chapters, Rekordbox XML, ZIP) and cue sets can be imported back from JSON in the
-Marked tracks page.
+(JSON, M3U, chapters, Rekordbox XML, ZIP), cue sets can be imported back from JSON, and a full
+marks/metadata/views/settings backup can be saved and restored from the Marked tracks page.
 
 ## Development
 
