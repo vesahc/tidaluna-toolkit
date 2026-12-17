@@ -17,10 +17,18 @@ export async function listUserPlaylists(): Promise<UserPlaylist[]> {
 	const session = redux.store.getState().session;
 	const userId = session?.userId;
 	if (userId === undefined) return [];
-	const countryCode = session?.countryCode ?? "US";
 	const headers = await TidalApi.getAuthHeaders();
-	const res = await fetch(`https://desktop.tidal.com/v1/users/${userId}/playlists?countryCode=${countryCode}&limit=100&offset=0`, { headers });
-	if (!res.ok) return [];
+	const url = `https://desktop.tidal.com/v1/users/${userId}/playlists?${TidalApi.queryArgs()}&limit=100&offset=0`;
+	let res: Response | undefined;
+	for (let attempt = 0; attempt < 2; attempt++) {
+		try {
+			res = await fetch(url, { headers });
+			break;
+		} catch (err) {
+			if (attempt === 1) throw err;
+		}
+	}
+	if (res === undefined || !res.ok) return [];
 	const body = (await res.json()) as { items?: { uuid?: unknown; title?: unknown; numberOfTracks?: unknown }[] };
 	const out: UserPlaylist[] = [];
 	for (const item of body.items ?? []) {
@@ -55,11 +63,9 @@ export async function createPlaylistWithTracks(name: string, trackIds: string[])
  * The server caches this list by URL, so a unique query string gets the current one.
  */
 export async function playlistEntries(uuid: string): Promise<PlaylistEntryLike[]> {
-	const session = redux.store.getState().session;
-	const countryCode = session?.countryCode ?? "US";
-	const url = `https://desktop.tidal.com/v1/playlists/${uuid}/items?countryCode=${countryCode}&limit=-1&_=${Date.now()}`;
+	const url = `https://desktop.tidal.com/v1/playlists/${uuid}/items?${TidalApi.queryArgs()}&limit=-1&_=${Date.now()}`;
 	const res = await fetch(url, { headers: await TidalApi.getAuthHeaders() });
-	if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+	if (!res.ok) throw new Error(`Playlist items: ${res.status} ${res.statusText}`);
 	const body = (await res.json()) as { items?: { item?: { id?: unknown; itemUuid?: unknown } }[] };
 	const out: PlaylistEntryLike[] = [];
 	for (const entry of body.items ?? []) {
