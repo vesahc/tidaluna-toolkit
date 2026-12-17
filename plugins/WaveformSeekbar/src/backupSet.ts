@@ -4,6 +4,7 @@
  * Waveform peaks are derived data and are deliberately left out.
  */
 import type { TrackMarks, TrackMeta } from "./cues";
+import type { PlaylistLink } from "./playlistLinks";
 import type { PluginSettings } from "./settingsStore";
 import type { SavedView } from "./views";
 
@@ -15,6 +16,7 @@ export interface BackupStores {
 	meta: Record<string, TrackMeta>;
 	views: SavedView[];
 	settings?: Partial<PluginSettings>;
+	links?: PlaylistLink[];
 }
 
 /** Keep only known settings keys with valid values (older/hand-edited backups stay safe). */
@@ -48,6 +50,7 @@ export function buildBackup(stores: BackupStores, exportedAt: Date | string = ne
 	};
 	const settings = cleanSettings(stores.settings);
 	if (settings !== undefined) data.settings = plainCopy(settings);
+	if (Array.isArray(stores.links)) data.links = plainCopy(stores.links);
 	return {
 		format: BACKUP_FORMAT,
 		version: BACKUP_VERSION,
@@ -80,11 +83,19 @@ export function parseBackup(text: string): ParseBackupResult {
 	const marks = isPlainObject(data!.marks) ? (data!.marks as Record<string, TrackMarks>) : {};
 	const meta = isPlainObject(data!.meta) ? (data!.meta as Record<string, TrackMeta>) : {};
 	const views = Array.isArray(data!.views) ? (data!.views as SavedView[]) : [];
+	const links = Array.isArray(data!.links)
+		? (data!.links as unknown[]).filter((entry): entry is PlaylistLink => {
+				if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return false;
+				const rec = entry as Record<string, unknown>;
+				return typeof rec.uuid === "string" && rec.uuid.trim() !== "";
+			})
+		: [];
 	const settings = cleanSettings((data as Partial<BackupStores>).settings);
-	if (Object.keys(marks).length === 0 && Object.keys(meta).length === 0 && views.length === 0 && settings === undefined) {
-		return { ok: false, error: "Backup contains no marks, metadata, views or settings." };
+	if (Object.keys(marks).length === 0 && Object.keys(meta).length === 0 && views.length === 0 && links.length === 0 && settings === undefined) {
+		return { ok: false, error: "Backup contains no marks, metadata, views, links or settings." };
 	}
 	const cleanData: BackupStores = { marks, meta, views };
+	if (data!.links !== undefined) cleanData.links = links;
 	if (settings !== undefined) cleanData.settings = settings;
 	return {
 		ok: true,
@@ -105,6 +116,8 @@ export interface BackupUpdates {
 	views: SavedView[];
 	/** Plugin settings from the backup, when present (apply with Object.assign on settings). */
 	settings?: Partial<PluginSettings>;
+	/** Linked-playlist targets from the backup, when present (replaces the local links). */
+	links?: PlaylistLink[];
 	tracks: number;
 	// counts for the status line
 	replacedMarks: number;
@@ -144,6 +157,7 @@ export function applyBackup(doc: BackupDoc, current: BackupStores): BackupUpdate
 		viewsCount: doc.data.views.length,
 	};
 	if (settings !== undefined) upd.settings = settings;
+	if (doc.data.links !== undefined) upd.links = plainCopy(doc.data.links);
 	return upd;
 }
 

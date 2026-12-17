@@ -52,9 +52,15 @@ export function getLinkedStatus(): LinkedPlaylistsStatus | undefined {
 	return status;
 }
 
-/** Track ids known to be in `uuid`'s playlist, or undefined until a sync has read it. */
+/** Track ids currently in `uuid`'s playlist, or undefined until a sync has read it. */
 export function linkedMembership(uuid: string): ReadonlySet<string> | undefined {
 	return membership.get(uuid);
+}
+
+/** Track ids that belong to a link's scope right now (undefined when a linked view was deleted). */
+export function scopeIdsFor(viewId?: string): ReadonlySet<string> | undefined {
+	const ids = scopeTrackIds(marksStore.tracks, metaStore.tracks, viewsStore.views, viewId);
+	return ids === undefined ? undefined : new Set(ids);
 }
 
 /** Queue a debounced reconcile pass; a no-op while nothing is linked. */

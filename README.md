@@ -79,9 +79,13 @@ and **hot cues** per track.
   removes tracks unless you turn on the removal switch). Options per link: remove tracks
   from the playlist when they leave the scope (off for existing playlists, on for playlists
   the link creates) and add new tracks to the top instead of the end. Rows show a badge with
-  each linked playlist that contains them, the status line reports added/removed tracks and
-  any that TIDAL rejected (unavailable), and `Unlink` stops syncing while leaving the
-  playlist untouched. Deleting a view unlinks its playlist.
+  each linked playlist that contains them and a dashed `not in <playlist>` badge when a track
+  in the scope is missing (before the next sync or after a rejected add). The canvas dialog
+  has `Sync now` to reconcile immediately and `Unlink` to stop syncing while leaving the
+  playlist untouched; the status line reports added/removed tracks and any TIDAL rejected
+  (unavailable). Linked views show a small cyan dot next to their chip; deleting a view
+  unlinks its playlist, and `Backup data…` / `Restore backup…` include the linked-playlist
+  targets.
 - **Export cue sets** — `Export view…` (every track currently shown), `Export all…` (every
   marked track on this machine, in the current sort order, ignoring filter and saved view),
   `Export selection…` (ticked rows) or right-click a row → `Export cue set…` opens a dialog

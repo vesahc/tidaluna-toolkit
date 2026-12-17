@@ -81,6 +81,24 @@ test("backup includes settings, sanitises them and applies them on restore", () 
 	assert.equal("settings" in buildBackup(stores()).data, false, "no settings passed -> field omitted");
 });
 
+test("backup includes linked playlist targets and restores them in place of local links", () => {
+	const links = [{ uuid: "pl-1", title: "Marked Tracks", removeUnmarked: true, appendTop: false }];
+	const doc = buildBackup({ ...stores(), links });
+	const parsed = parseBackup(exportBackupJson(doc));
+	assert.ok(parsed.ok);
+	if (!parsed.ok) return;
+	assert.deepEqual(parsed.doc.data.links, links);
+	const upd = applyBackup(parsed.doc, stores());
+	assert.deepEqual(upd.links, links);
+	// Old backups without links leave the field out
+	assert.equal("links" in applyBackup(buildBackup(stores()), stores()), false);
+	// Junk link entries are dropped and links-only backups are accepted
+	const junk = parseBackup(JSON.stringify({ format: "tidaluna-backup", version: 1, data: { marks: {}, meta: {}, views: [], links: [{ uuid: "ok" }, { uuid: "" }, null] } }));
+	assert.ok(junk.ok);
+	if (!junk.ok) return;
+	assert.deepEqual(junk.doc.data.links, [{ uuid: "ok" }]);
+});
+
 test("backupFileName uses the local date", () => {
 	assert.equal(backupFileName(new Date(2026, 11, 17)), "waveform-seekbar-backup-2026-12-17.json");
 });

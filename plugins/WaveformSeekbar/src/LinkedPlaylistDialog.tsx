@@ -1,6 +1,6 @@
 import React from "react";
 
-import { getLinks, linkOrCreatePlaylist, linkPlaylist, subscribeLinkedPlaylists, unlinkPlaylist, updateLinkOptions } from "./linkedPlaylists";
+import { getLinks, linkOrCreatePlaylist, linkPlaylist, subscribeLinkedPlaylists, syncLinkedPlaylists, unlinkPlaylist, updateLinkOptions } from "./linkedPlaylists";
 import { listUserPlaylists, type UserPlaylist } from "./playlists";
 import { findLink, scopeKey, suggestedPlaylistTitle, type PlaylistLink } from "./playlistLinks";
 
@@ -201,6 +201,20 @@ export const LinkedPlaylistDialog: React.FC<LinkedPlaylistDialogProps> = ({ view
 								}}
 							>
 								Unlink
+							</button>
+							<button
+								type="button"
+								style={styles.primary}
+								disabled={busy}
+								title="Reconcile the playlist with the crate now: add missing tracks, remove tracks that left the scope"
+								onClick={() => {
+									setError(undefined);
+									setStatus("Checking playlist…");
+									void syncLinkedPlaylists().then(() => setStatus(undefined));
+									onChanged?.();
+								}}
+							>
+								Sync now
 							</button>
 						</div>
 					</div>
