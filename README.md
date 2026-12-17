@@ -14,7 +14,9 @@ and **hot cues** per track.
   per track ID, so second plays are instant. Falls back to a hairline when a track has no
   waveform (video, decode failure). TIDAL's track line and fill are hidden while the rail
   shows, the playback controls row is lifted just enough to clear the rail, and everything
-  is restored when the plugin unloads. In the compact / now-playing view (and the responsive
+  is restored when the plugin unloads. While the window is minimized or hidden the rail
+  steps aside for TIDAL's own seekbar and re-measures as soon as the window is shown again.
+  In the compact / now-playing view (and the responsive
   Now Playing page TIDAL switches to at narrow widths) the rail sits between the track title
   row (and its heart button) and the playback buttons, nudging the playback
   row down a few pixels when **Lift playback controls** is on; there the rail draws its own
