@@ -8,7 +8,7 @@ import { Tracer } from "@luna/core";
 import { buildMarkedRows, filterMarkedRows, sortMarkedRows, type TrackMarks, type TrackMeta } from "./cues";
 import { linksStore } from "./linksStore";
 import { metaStore, marksStore, viewsStore } from "./marksStore";
-import { addTracksToPlaylist, createPlaylistWithTracks, listUserPlaylists, playlistEntries, removeTracksFromPlaylist } from "./playlists";
+import { addTracksToPlaylist, createPlaylistWithTracks, deletePlaylist, listUserPlaylists, playlistEntries, removeTracksFromPlaylist } from "./playlists";
 import {
 	entriesToRemove,
 	findLink,
@@ -249,16 +249,37 @@ export function updateLinkOptions(viewId: string | undefined, options: Partial<P
 	notify();
 }
 
-/** Stop following the playlist; the playlist itself stays untouched on TIDAL. */
-export function unlinkPlaylist(viewId: string | undefined): void {
+/** What to do with the playlist itself when unlinking. */
+export type UnlinkMode = "keep" | "removeTracks" | "deletePlaylist";
+
+/**
+ * Stop following the playlist. `keep` leaves it untouched; `removeTracks` removes the tracks
+ * that were in this link's scope; `deletePlaylist` deletes the playlist on TIDAL.
+ */
+export async function unlinkPlaylist(viewId: string | undefined, mode: UnlinkMode = "keep"): Promise<void> {
 	const existing = findLink(getLinks(), viewId);
 	if (existing === undefined) return;
+	const scope = mode === "removeTracks" ? scopeIdsFor(viewId) : undefined;
 	linksStore.links = removeLink(getLinks(), viewId);
 	membership.delete(existing.uuid);
-	if (status !== undefined) {
-		status = undefined;
-	}
+	if (status !== undefined) status = undefined;
 	notify();
+	if (mode === "keep") return;
+	try {
+		if (mode === "removeTracks") {
+			const keep = scope ?? new Set<string>();
+			const entries = await playlistEntries(existing.uuid);
+			const drop = entries.filter((entry) => keep.has(entry.trackId));
+			if (drop.length > 0) await removeTracksFromPlaylist(existing.uuid, drop);
+		} else {
+			await deletePlaylist(existing.uuid);
+		}
+	} catch (err) {
+		trace.warn.withContext("linkedPlaylists")(err);
+		status = { text: `Unlink (${mode === "deletePlaylist" ? "delete playlist" : "remove tracks"}): ${errorText(err)}`, error: true };
+		notify();
+		throw err;
+	}
 }
 
 /** Link an existing playlist with this title, or create it when none matches. */

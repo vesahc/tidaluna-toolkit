@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addMarker, bpmColor, buildMarkedRows, camelotColor, camelotInRange, camelotOrder, collectMarkerLabels, compatibleCamelot, defaultSortDirection, emptyMarks, filterMarkedRows, keyDisplay, normalizeTags, parseCamelot, parseTags, rowSummary, setSlot, setSlotLabel, sortMarkedRows } from "./cues.ts";
+import { addMarker, bpmColor, buildMarkedRows, camelotColor, camelotInRange, camelotOrder, collectMarkerLabels, compatibleCamelot, defaultSortDirection, emptyMarks, filterMarkedRows, filterSuggestions, keyDisplay, normalizeTags, parseCamelot, parseTags, rowSummary, setSlot, setSlotLabel, sortMarkedRows } from "./cues.ts";
 
 test("buildMarkedRows lists only tracks with marks, sorted by title, with sorted chips", () => {
 	let b = setSlot(emptyMarks(), 1, 42);
@@ -160,6 +160,33 @@ test("filterMarkedRows supports field tokens alongside free text", () => {
 	assert.deepEqual(filterMarkedRows(rows, "published:2019").map((r) => r.id), ["2"]);
 	assert.deepEqual(filterMarkedRows(rows, "funk drums").map((r) => r.id), ["2"], "free text sees tags and genre");
 	assert.deepEqual(filterMarkedRows(rows, "unknown:thing").length, 0);
+});
+
+test("filter tokens cover artist, title, tag prefix, ranges and comparators, and suggest values", () => {
+	const rows = buildMarkedRows(
+		{ "1": setSlot(emptyMarks(), 1, 1), "2": addMarker(emptyMarks(), 2), "3": setSlot(emptyMarks(), 1, 1) },
+		{
+			"1": { title: "Blue Monday", artist: "New Order", duration: 450, genre: "Synthpop", bpm: 124, addedAt: new Date(2026, 11, 16, 12).getTime(), publishedAt: "2019-03-01", tags: ["sample", "bass"] },
+			"2": { title: "New Dawn", artist: "Solar Fields", duration: 200, genre: "Funk", bpm: 95, addedAt: new Date(2025, 0, 2, 12).getTime(), publishedAt: "2021-07-01", tags: ["drums", "bassline"] },
+			"3": { title: "Third", artist: "Other", duration: 120, genre: "Funk", bpm: 102, tags: ["breaks"] },
+		},
+	);
+	assert.deepEqual(filterMarkedRows(rows, "artist:solar").map((r) => r.id), ["2"]);
+	assert.deepEqual(filterMarkedRows(rows, "title:blue").map((r) => r.id), ["1"]);
+	assert.deepEqual(filterMarkedRows(rows, "tag:ba").map((r) => r.id), ["1", "2"], "prefix match as you type");
+	assert.deepEqual(filterMarkedRows(rows, "tag:bass").map((r) => r.id), ["1", "2"]);
+	assert.deepEqual(filterMarkedRows(rows, "tag:breaks").map((r) => r.id), ["3"]);
+	assert.deepEqual(filterMarkedRows(rows, "bpm:>=100").map((r) => r.id), ["1", "3"]);
+	assert.deepEqual(filterMarkedRows(rows, "bpm:<100").map((r) => r.id), ["2"]);
+	assert.deepEqual(filterMarkedRows(rows, "duration:>3:00").map((r) => r.id), ["1", "2"]);
+	assert.deepEqual(filterMarkedRows(rows, "duration:100-250").map((r) => r.id), ["2", "3"]);
+	assert.deepEqual(filterMarkedRows(rows, "published:2019..2020").map((r) => r.id), ["1"]);
+	assert.deepEqual(filterMarkedRows(rows, "published:>=2021").map((r) => r.id), ["2"]);
+	assert.deepEqual(filterMarkedRows(rows, "has:key").map((r) => r.id), []);
+	// Suggestions complete the token being typed, keeping earlier tokens
+	assert.deepEqual(filterSuggestions(rows, "tag:ba"), ["tag:bass", "tag:bassline"]);
+	assert.deepEqual(filterSuggestions(rows, "genre:funk tag:ba"), ["genre:funk tag:bass", "genre:funk tag:bassline"]);
+	assert.deepEqual(filterSuggestions(rows, "funk"), [], "bare text has no suggestions");
 });
 
 test("filterMarkedRows matches marker labels with label:, has:label and free text", () => {

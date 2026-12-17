@@ -89,6 +89,18 @@ export async function addTracksToPlaylist(uuid: string, trackIds: string[], posi
 	refreshPlaylist(uuid);
 }
 
+/** Delete one of the user's playlists through TIDAL's OpenAPI. */
+export async function deletePlaylist(uuid: string): Promise<void> {
+	const { response } = await TidalApi.openApi.DELETE("/playlists/{id}", { params: { path: { id: String(uuid) } } });
+	if (!response.ok) throw new Error(`Delete playlist: ${response.status} ${response.statusText}`);
+	try {
+		redux.actions["folders/LOAD_FOLDER_ITEMS"]({ context: "page", reset: true });
+	} catch {
+		// Refresh is best-effort; the playlist is gone on TIDAL
+	}
+	refreshPlaylist(uuid);
+}
+
 /** Remove entries from a playlist, chunked to TIDAL's per-request limit. */
 export async function removeTracksFromPlaylist(uuid: string, entries: readonly PlaylistEntryLike[]): Promise<void> {
 	const items = entries.map((entry) => ({ id: entry.trackId, type: "tracks" as const, meta: { itemId: entry.itemId } }));

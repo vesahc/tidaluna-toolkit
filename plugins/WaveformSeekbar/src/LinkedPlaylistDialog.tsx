@@ -96,6 +96,7 @@ export const LinkedPlaylistDialog: React.FC<LinkedPlaylistDialogProps> = ({ view
 	const [status, setStatus] = React.useState<string | undefined>(undefined);
 	const [error, setError] = React.useState<string | undefined>(undefined);
 	const [busy, setBusy] = React.useState(false);
+	const [unlinking, setUnlinking] = React.useState(false);
 	void tick;
 
 	React.useEffect(() => subscribeLinkedPlaylists(() => setTick((value) => value + 1)), []);
@@ -192,19 +193,91 @@ export const LinkedPlaylistDialog: React.FC<LinkedPlaylistDialogProps> = ({ view
 							<input type="checkbox" checked={current.bumpOnMark} onChange={(event) => { updateLinkOptions(viewId, { bumpOnMark: event.target.checked }); onChanged?.(); }} />
 							When a track already in the playlist is marked, move it to the {current.appendTop ? "top" : "end"} so its date added updates
 						</label>
+						{unlinking ? (
+							<div style={styles.current} data-linked-unlink-options>
+								<div>Unlink — what should happen to “{current.title}”?</div>
+								<div style={styles.row}>
+									<button
+										type="button"
+										style={styles.button}
+										disabled={busy}
+										title="Leave the playlist and its tracks exactly as they are on TIDAL"
+										onClick={() => {
+											void unlinkPlaylist(viewId, "keep");
+											setUnlinking(false);
+											setStatus("Unlinked — the playlist stays as it is on TIDAL.");
+											onChanged?.();
+										}}
+									>
+										Keep playlist
+									</button>
+									<button
+										type="button"
+										style={{ ...styles.button, borderColor: "#ff8a8a", color: "#ff8a8a" }}
+										disabled={busy}
+										title="Unlink and remove the tracks that belong to this scope from the playlist"
+										onClick={() => {
+											setBusy(true);
+											setError(undefined);
+											setStatus("Removing linked tracks…");
+											void unlinkPlaylist(viewId, "removeTracks")
+												.then(() => {
+													setUnlinking(false);
+													setStatus(`Unlinked — removed the linked tracks from “${current.title}”.`);
+												})
+												.catch((err: unknown) => {
+													setStatus(undefined);
+													setError(errorText(err));
+												})
+												.finally(() => {
+													setBusy(false);
+													onChanged?.();
+												});
+										}}
+									>
+										Remove linked tracks
+									</button>
+									<button
+										type="button"
+										style={{ ...styles.button, borderColor: "#ff8a8a", color: "#ff8a8a" }}
+										disabled={busy}
+										title="Unlink and delete the playlist on TIDAL"
+										onClick={() => {
+											setBusy(true);
+											setError(undefined);
+											setStatus("Deleting playlist…");
+											void unlinkPlaylist(viewId, "deletePlaylist")
+												.then(() => {
+													setUnlinking(false);
+													setStatus(`Unlinked — deleted “${current.title}” on TIDAL.`);
+												})
+												.catch((err: unknown) => {
+													setStatus(undefined);
+													setError(errorText(err));
+												})
+												.finally(() => {
+													setBusy(false);
+													onChanged?.();
+												});
+										}}
+									>
+										Delete playlist
+									</button>
+									<button type="button" style={styles.close} disabled={busy} onClick={() => setUnlinking(false)}>
+										Cancel
+									</button>
+								</div>
+							</div>
+						) : null}
 						<div style={styles.row}>
 							<button
 								type="button"
 								style={styles.button}
 								disabled={busy}
-								title="Stop syncing; the playlist stays as it is on TIDAL"
-								onClick={() => {
-									unlinkPlaylist(viewId);
-									setStatus("Unlinked — the playlist stays as it is on TIDAL.");
-									onChanged?.();
-								}}
+								title="Stop syncing and choose what happens to the playlist"
+								onClick={() => setUnlinking(true)}
 							>
-								Unlink
+								Unlink…
 							</button>
 							<button
 								type="button"

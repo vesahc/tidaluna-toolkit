@@ -12,6 +12,7 @@ import {
 	formatTime,
 	parseTags,
 	sortMarkedRows,
+	filterSuggestions,
 	type MarkedSort,
 	type MarkedTrackRow,
 	type SortDirection,
@@ -393,6 +394,7 @@ function datesLine(row: MarkedTrackRow): string {
 
 const TAG_POOL_ID = "waveform-seekbar-tag-pool";
 const MARKER_LABEL_POOL_ID = "waveform-seekbar-marker-label-pool-marked";
+const FILTER_POOL_ID = "waveform-seekbar-filter-pool";
 
 export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onSetTags, onSetLabel, onSetCueLabel, onPromote, onRegeneratePeaks }) => {
 	const [, setTick] = React.useState(0);
@@ -508,6 +510,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 		for (const row of allRows) if (pinnedIds.has(row.id) && !shown.has(row.id)) visibleRows = [...visibleRows, row];
 	}
 	const rows = sortMarkedRows(visibleRows, sort, sortDir);
+	const filterOptions = filterSuggestions(allRows, query);
 
 	// Tracks marked before metadata caching existed (or whose key/BPM/genre lookup never ran) resolve lazily
 	const missing = allRows
@@ -782,10 +785,11 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 					</button>
 					<input
 						type="search"
+						list={FILTER_POOL_ID}
 						value={query}
-						placeholder="Filter: text, tag:, genre:, key:, label:, bpm:, compat:"
+						placeholder="Filter: text, tag:, artist:, title:, genre:, key:, label:, bpm:, duration:, added:"
 						aria-label="Filter marked tracks"
-						title={"Filter tokens: tag:drums, label:drop (marker labels), genre:funk, key:8A, key:7A-9A (Camelot range), compat:8A (harmonic neighbours), bpm:85-110, has:cues, has:markers, has:tags, has:label, added:2026-12, published:2019, plus free text"}
+						title={"Filter tokens: tag:drums (prefix), label:drop, artist:name, title:text, id:, genre:funk, key:8A, key:7A-9A (Camelot range), compat:8A, bpm:85-110 or bpm:>=100, duration:120-300 or duration:>3:00, has:cues|markers|tags|label|key|bpm|genre|published, added:2026-12, updated:>=2026-01, published:2019..2024, plus free text"}
 						onChange={(event) => {
 							setQuery(event.target.value);
 							setActiveView(undefined);
@@ -978,6 +982,11 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 			<datalist id={TAG_POOL_ID}>
 				{tagPool.map((tag) => (
 					<option key={tag} value={tag} />
+				))}
+			</datalist>
+			<datalist id={FILTER_POOL_ID}>
+				{filterOptions.map((option) => (
+					<option key={option} value={option} />
 				))}
 			</datalist>
 			<datalist id={MARKER_LABEL_POOL_ID}>

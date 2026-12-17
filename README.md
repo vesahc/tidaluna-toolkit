@@ -47,8 +47,8 @@ and **hot cues** per track.
   into hot cues in the lowest free slots (never overwriting an occupied slot; a marker's label
   moves to its new hot cue; markers that
   don't fit stay markers; undoable with `Cmd`/`Ctrl`+`Z`). Sort by title, artist, recently edited, date added, date published, BPM, key,
-  duration or most marks, with an arrow button to flip ascending/descending. Filter with free text or tokens (`tag:drums`, `label:drop` on cue or marker labels, `genre:funk`,
-  `key:8A`, `key:7A-9A` Camelot range, `compat:8A` harmonic neighbours, `bpm:85-110`, `has:cues`, `has:markers`, `has:label`, `added:2026-12`, `published:2019`).
+  duration or most marks, with an arrow button to flip ascending/descending. Filter with free text or tokens (`tag:drums` prefix as you type, `label:drop` on cue or marker labels, `artist:name`, `title:text`, `id:`, `genre:funk`,
+  `key:8A`, `key:7A-9A` Camelot range, `compat:8A` harmonic neighbours, `bpm:85-110` or `bpm:>=100`, `duration:120-300` or `duration:>3:00`, `has:cues|markers|tags|label|key|bpm|genre|published`, `added:2026-12`, `updated:>=2026-01`, `published:2019..2024`); typing a field token shows as-you-type value suggestions from the marked tracks (`tag:ba` → `tag:bass`).
   Right-click a row to play it, find compatible keys, pin it to a view, or clear its hot
   cues, markers or both (undoable with `Cmd`/`Ctrl`+`Z`). Key is colour-coded per Camelot wheel position (B brighter than A) and
   BPM runs blue → green → orange as tempo rises. Add comma-separated manual tags per track
@@ -83,8 +83,8 @@ and **hot cues** per track.
   default). Rows show a badge with each linked playlist that contains them and a dashed
   `not in <playlist>` badge when a track
   in the scope is missing (before the next sync or after a rejected add). The canvas dialog
-  has `Sync now` to reconcile immediately and `Unlink` to stop syncing while leaving the
-  playlist untouched; the status line reports added/removed tracks and any TIDAL rejected
+  has `Sync now` to reconcile immediately and `Unlink…` to stop syncing, with choices to keep the
+  playlist, remove the linked (scope) tracks from it, or delete the playlist on TIDAL; the status line reports added/removed tracks and any TIDAL rejected
   (unavailable). Linked views show a small cyan dot next to their chip; deleting a view
   unlinks its playlist, and `Backup data…` / `Restore backup…` include the linked-playlist
   targets.
