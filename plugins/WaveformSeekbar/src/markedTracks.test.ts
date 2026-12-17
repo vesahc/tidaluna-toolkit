@@ -188,6 +188,7 @@ test("filter tokens cover artist, title, tag prefix, ranges and comparators, and
 	assert.deepEqual(filterSuggestions(rows, "genre:funk tag:ba"), ["genre:funk tag:bass", "genre:funk tag:bassline"]);
 	assert.deepEqual(filterSuggestions(rows, "ta"), ["tag:"], "bare prefix suggests field names");
 	assert.deepEqual(filterSuggestions(rows, "ba"), ["tag:bass", "tag:bassline"], "bare prefix also suggests matching values");
+	assert.deepEqual(filterSuggestions(rows, "ss"), ["tag:bass", "tag:bassline"], "values containing the letters also match");
 	assert.deepEqual(filterSuggestions(rows, "genre:funk b"), ["genre:funk bpm:", "genre:funk tag:bass", "genre:funk tag:bassline", "genre:funk tag:breaks", "genre:funk title:Blue Monday"]);
 	assert.deepEqual(filterSuggestions(rows, "funk"), ["genre:Funk"]);
 });

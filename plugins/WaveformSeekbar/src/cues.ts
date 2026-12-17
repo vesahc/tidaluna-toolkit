@@ -891,17 +891,18 @@ export function filterSuggestions(rows: readonly MarkedTrackRow[], query: string
 	if (colon <= 0) {
 		const partial = token.toLowerCase();
 		if (partial === "") return [];
-		// Field names first ("ta" -> "tag:"), then values across the searchable fields ("ba" -> "tag:bass", "label:bass")
+		// Field names first ("ta" -> "tag:"), then values across the searchable fields ("ba" -> "tag:bass", "label:bass");
+		// prefix matches before values that merely contain the letters
 		const out: string[] = FILTER_FIELDS.filter((field) => field.startsWith(partial)).map((field) => `${prefix}${field}:`);
+		const contains: string[] = [];
 		for (const field of ["tag", "label", "artist", "title", "genre", "key", "bpm"]) {
 			for (const value of fieldValues(rows, field)) {
-				if (!value.toLowerCase().startsWith(partial)) continue;
-				out.push(`${prefix}${field}:${value}`);
-				if (out.length >= 40) break;
+				const lower = value.toLowerCase();
+				if (lower.startsWith(partial)) out.push(`${prefix}${field}:${value}`);
+				else if (lower.includes(partial)) contains.push(`${prefix}${field}:${value}`);
 			}
-			if (out.length >= 40) break;
 		}
-		return out;
+		return [...out, ...contains].slice(0, 40);
 	}
 	const field = token.slice(0, colon).toLowerCase();
 	const partial = token.slice(colon + 1).toLowerCase();
