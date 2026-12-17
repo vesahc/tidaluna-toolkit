@@ -131,7 +131,8 @@ async function syncAllLinks(announce: boolean): Promise<void> {
 	} else if (changes.length > 0) {
 		status = { text: `Linked playlist: ${changes.join("; ")}.` };
 	} else if (announce) {
-		status = { text: `Linked playlist up to date (${links.length} linked).` };
+		const names = links.map((link) => `“${link.title}”`).join(", ");
+		status = { text: `Linked playlist${links.length === 1 ? "" : "s"} ${names} up to date.` };
 	} else if (status?.error) {
 		status = undefined;
 	}
