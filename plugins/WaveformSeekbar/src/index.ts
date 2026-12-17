@@ -1225,13 +1225,13 @@ function registerShortcuts() {
 	});
 	Shortcut.register(unloads, {
 		id: "waveform-seekbar.marker.delete",
-		keys: clearKeys("D"),
+		keys: clearKeys("M"),
 		label: "Delete the marker nearest the playhead",
 		action: () => (settings.hotkeys ? deleteNearestMarker() : false),
 	});
 	Shortcut.register(unloads, {
 		id: "waveform-seekbar.markers.clear",
-		keys: clearKeys("M"),
+		keys: clearKeys("Backspace"),
 		label: "Clear all markers on the track",
 		action: () => (settings.hotkeys ? clearMarkers() : false),
 	});

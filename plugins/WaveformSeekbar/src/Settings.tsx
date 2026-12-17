@@ -52,7 +52,10 @@ export const Settings = () => {
 								<b>Cmd/Ctrl + Shift + digit</b> — clear that hot cue
 							</li>
 							<li>
-								<b>Cmd/Ctrl + Shift + D / M / C / A</b> — delete nearest marker / clear markers / clear hot cues / clear all
+								<b>Cmd/Ctrl + Shift + M</b> — delete the nearest marker
+							</li>
+							<li>
+								<b>Cmd/Ctrl + Shift + Backspace / C / A</b> — clear markers / hot cues / all
 							</li>
 							<li>
 								<b>Cmd/Ctrl + Shift + R</b> — recompute the current track's waveform

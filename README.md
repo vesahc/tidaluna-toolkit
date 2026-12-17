@@ -96,8 +96,8 @@ or add that URL as a store. Updates arrive through the Plugin Store.
 | `1`–`9`, `0` (slot 10) | Jump to that slot's hot cue (no-op when empty) |
 | `Cmd`+digit (macOS) / `Ctrl`+digit (Win/Linux) | Set the slot at the playhead |
 | `Cmd`/`Ctrl`+`Shift`+digit | Clear that hot cue |
-| `Cmd`/`Ctrl`+`Shift`+`D` | Delete the marker nearest the playhead |
-| `Cmd`/`Ctrl`+`Shift`+`M` | Clear all markers on the track (hot cues stay) |
+| `Cmd`/`Ctrl`+`Shift`+`M` | Delete the marker nearest the playhead |
+| `Cmd`/`Ctrl`+`Shift`+`Backspace` | Clear all markers on the track (hot cues stay) |
 | `Cmd`/`Ctrl`+`Shift`+`C` | Clear all hot cues on the track (markers stay) |
 | `Cmd`/`Ctrl`+`Shift`+`A` | Clear all hot cues and markers on the track |
 | `Cmd`/`Ctrl`+`Shift`+`R` | Recompute the current track's waveform (drops its cached peaks first) |
