@@ -11,6 +11,7 @@ export const Settings = () => {
 	const [hotkeys, setHotkeys] = React.useState(settings.hotkeys);
 	const [colorMode, setColorMode] = React.useState<ColorMode>(settings.colorMode);
 	const [liftControls, setLiftControls] = React.useState(settings.liftControls);
+	const [liftRightControls, setLiftRightControls] = React.useState(settings.liftRightControls);
 	const [showMarkedTracks, setShowMarkedTracks] = React.useState(settings.showMarkedTracks);
 	const [zoom, setZoom] = React.useState(settings.zoom);
 
@@ -96,6 +97,15 @@ export const Settings = () => {
 				checked={liftControls}
 				onChange={(_, checked) => {
 					setLiftControls((settings.liftControls = checked));
+					notifySettingsChanged();
+				}}
+			/>
+			<LunaSwitchSetting
+				title="Lift right-side controls"
+				desc="In the Now Playing view, lift the right-side controls (thumb feedback, queue, sound output, volume, compact mode, quality badge) level with the playback buttons and extend the waveform rail into the freed space. Turn off to keep TIDAL's own placement and seekbar width."
+				checked={liftRightControls}
+				onChange={(_, checked) => {
+					setLiftRightControls((settings.liftRightControls = checked));
 					notifySettingsChanged();
 				}}
 			/>

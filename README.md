@@ -14,7 +14,11 @@ and **hot cues** per track.
   per track ID, so second plays are instant. Falls back to a hairline when a track has no
   waveform (video, decode failure). TIDAL's track line and fill are hidden while the rail
   shows, the playback controls row is lifted just enough to clear the rail, and everything
-  is restored when the plugin unloads. In the compact / now-playing view (and the responsive
+  is restored when the plugin unloads. In the Now Playing view **Lift right-side controls**
+  additionally lifts the right-side controls (thumb feedback, queue, sound output, volume,
+  compact mode, quality badge) level with the playback buttons and extends the waveform
+  rail into the freed space, drawing its own times at the ends. In the compact / now-playing
+  view (and the responsive
   Now Playing page TIDAL switches to at narrow widths) the rail sits between the track title
   row (and its heart button) and the playback buttons, nudging the playback
   row down a few pixels when **Lift playback controls** is on; there the rail draws its own
@@ -189,6 +193,7 @@ Luna Settings → Plugins → Waveform Seekbar:
 - **Cue and marker hotkeys** — on/off for every shortcut below.
 - **Colours** — power ramp (light cyan → dark teal), TidaLuna accent `#31d8ff`, or monochrome.
 - **Lift playback controls** — move TIDAL's playback buttons up to clear the rail (off keeps TIDAL's layout untouched).
+- **Lift right-side controls** — in the Now Playing view, lift the right-side controls (thumb feedback, queue, sound output, volume, compact mode, quality badge) level with the playback buttons and extend the waveform rail into the freed space (off keeps TIDAL's placement and seekbar width).
 - **Marked tracks page** — off hides the Marked tracks tab and its profile-menu entry and pauses background metadata lookups for the page; marks, metadata, tags and saved views stay in storage and come back when re-enabled.
 - **Wheel zoom** — on/off for wheel/trackpad zoom over the rail; off ignores scrolling over the rail and keeps the whole track in view.
 
