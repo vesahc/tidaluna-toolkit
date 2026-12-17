@@ -530,6 +530,8 @@ let scrubbed = false;
 // labels at its ends stay visible, and the waveform is drawn between them
 let waveLeft = 0;
 let waveWidth = 0;
+/** True when TIDAL's own time labels are hidden/absent for the current layout, so the rail draws them. */
+let showOwnTimes = false;
 /** Slice of the track shown on the rail; the whole track until zoomed with the wheel. */
 let viewport: Viewport = FULL_VIEWPORT;
 /**
@@ -687,7 +689,18 @@ function layoutRail(): boolean {
 	if (rail === undefined && now - lastLookup < LOOKUP_INTERVAL_MS) return false;
 	lastLookup = now;
 	const footer = document.getElementById("footerPlayer");
-	const bar = document.getElementById("progressBar");
+	// TIDAL can have two #progressBar nodes at once (hidden footer copy + the Now Playing page's
+	// visible one); use the visible one.
+	const bars = Array.from(document.querySelectorAll<HTMLElement>("#progressBar"));
+	const bar =
+		bars.find((el) => {
+			const r = el.getBoundingClientRect();
+			if (r.width <= 0 || r.height <= 0 || r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) return false;
+			const style = getComputedStyle(el);
+			return style.display !== "none" && style.visibility !== "hidden";
+		}) ??
+		bars[0] ??
+		null;
 	if (footer === null || bar === null || duration <= 0) {
 		if (rail !== undefined) rail.style.display = "none";
 		return false;
@@ -712,15 +725,42 @@ function layoutRail(): boolean {
 	let canvasTop = rect.top - 2 - totalHeight;
 	waveLeft = 0;
 	waveWidth = rect.width;
+	showOwnTimes = false;
 
-	// The compact / now-playing view renders its player outside #footerPlayer (which stays empty
-	// at 0x0), with its own meta row, progress bar and playback row inside a compactControls box.
-	// There the rail goes in the gap between the title row and the playback buttons.
-	const compact = !footer.contains(bar);
-	const row = compact ? undefined : seekbarRow(footer, bar);
+	// The compact / now-playing views render their player outside #footerPlayer (which stays
+	// empty at 0x0), with their own meta row, progress bar and playback row. Two variants:
+	//  - compactControls: the small compact overlay window
+	//  - mobileControls: the responsive "Now Playing" page TIDAL switches to at narrow widths
+	// In both the rail goes in the gap between the title row and the playback buttons.
+	const mobileControls = bar.closest('[class*="mobileControls"]') as HTMLElement | null;
+	const compact = mobileControls === null && !footer.contains(bar);
+	const row = mobileControls !== null || compact ? undefined : seekbarRow(footer, bar);
 	const section = row?.parentElement ?? null;
-	if (compact) {
+	if (mobileControls !== null) {
 		controlsShift = restoreShift(controlsShift);
+		compactShift = restoreShift(compactShift);
+		const progressSection = mobileControls.querySelector('[class*="progressSection"]') as HTMLElement | null;
+		const progressInfo = mobileControls.querySelector('[class*="progressInfo"]') as HTMLElement | null;
+		const infoRow = mobileControls.querySelector('[class*="trackInfoRow"]') as HTMLElement | null;
+		const playback = mobileControls.parentElement?.querySelector('[class*="playbackControlsBar"]') as HTMLElement | null;
+		// The stock times sit under the bar here; the rail draws its own at the band ends
+		if (progressInfo !== null) hideStock([progressInfo]);
+		showOwnTimes = true;
+		const box = progressSection ?? bar;
+		const boxRect = box.getBoundingClientRect();
+		const top = infoRow !== null ? infoRow.getBoundingClientRect().bottom + 4 : boxRect.top - 8;
+		const bottom = playback !== null ? playback.getBoundingClientRect().top - 4 : Math.min(innerHeight, mobileControls.getBoundingClientRect().bottom);
+		canvasLeft = boxRect.left;
+		canvasWidth = boxRect.width;
+		waveLeft = 0;
+		waveWidth = boxRect.width;
+		const gap = Math.max(1, bottom - top);
+		canvasTop = top + Math.max(0, (gap - totalHeight) / 2);
+		if (canvasTop + totalHeight > innerHeight - 2) canvasTop = innerHeight - 2 - totalHeight;
+		if (canvasTop < 2) canvasTop = 2;
+	} else if (compact) {
+		controlsShift = restoreShift(controlsShift);
+		showOwnTimes = true;
 		const controls = bar.closest('[class*="compactControls"]') as HTMLElement | null;
 		const container = controls ?? (bar.parentElement?.parentElement ?? footer);
 		const containerRect = container.getBoundingClientRect();
@@ -856,6 +896,9 @@ function drawRail() {
 		revealLabels: !dragging && hoverInView,
 		labelBand: LABEL_BAND,
 		colorMode: settings.colorMode,
+		...(showOwnTimes
+			? { elapsed: formatTime(position), remaining: `-${formatTime(Math.max(0, duration - position))}` }
+			: {}),
 	});
 	ctx.restore();
 }
