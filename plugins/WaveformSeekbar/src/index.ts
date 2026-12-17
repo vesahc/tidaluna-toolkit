@@ -532,6 +532,9 @@ let waveLeft = 0;
 let waveWidth = 0;
 /** True when TIDAL's own time labels are hidden/absent for the current layout, so the rail draws them. */
 let showOwnTimes = false;
+/** Rail height for this frame: normally RAIL_HEIGHT + LABEL_BAND, shrunk to fit a tight gap. */
+let railHeight = RAIL_HEIGHT + LABEL_BAND;
+let railLabelBand = LABEL_BAND;
 /** Slice of the track shown on the rail; the whole track until zoomed with the wheel. */
 let viewport: Viewport = FULL_VIEWPORT;
 /**
@@ -719,7 +722,9 @@ function layoutRail(): boolean {
 	}
 	hideStock(rect.els);
 
-	const totalHeight = RAIL_HEIGHT + LABEL_BAND;
+	railHeight = RAIL_HEIGHT + LABEL_BAND;
+	railLabelBand = LABEL_BAND;
+	const totalHeight = railHeight;
 	let canvasLeft = rect.left;
 	let canvasWidth = rect.width;
 	let canvasTop = rect.top - 2 - totalHeight;
@@ -755,8 +760,14 @@ function layoutRail(): boolean {
 		waveLeft = 0;
 		waveWidth = boxRect.width;
 		const gap = Math.max(1, bottom - top);
-		canvasTop = top + Math.max(0, (gap - totalHeight) / 2);
-		if (canvasTop + totalHeight > innerHeight - 2) canvasTop = innerHeight - 2 - totalHeight;
+		// At very small window heights the gap is shorter than the full rail: shrink the waveform
+		// band instead of letting the rail ride up over the title row.
+		if (gap - 2 < railHeight) {
+			railHeight = Math.max(LABEL_BAND + 12, Math.floor(gap - 2));
+			railLabelBand = LABEL_BAND;
+		}
+		canvasTop = top + Math.max(0, (gap - railHeight) / 2);
+		if (canvasTop + railHeight > innerHeight - 2) canvasTop = innerHeight - 2 - railHeight;
 		if (canvasTop < 2) canvasTop = 2;
 	} else if (compact) {
 		controlsShift = restoreShift(controlsShift);
@@ -842,11 +853,11 @@ function layoutRail(): boolean {
 	canvas.style.display = "block";
 	canvas.style.left = `${canvasLeft}px`;
 	canvas.style.width = `${canvasWidth}px`;
-	canvas.style.height = `${totalHeight}px`;
+	canvas.style.height = `${railHeight}px`;
 	canvas.style.top = `${canvasTop}px`;
 	const dpr = Math.max(1, window.devicePixelRatio || 1);
 	const pw = Math.round(canvasWidth * dpr);
-	const ph = Math.round(totalHeight * dpr);
+	const ph = Math.round(railHeight * dpr);
 	if (canvas.width !== pw || canvas.height !== ph) {
 		canvas.width = pw;
 		canvas.height = ph;
@@ -860,7 +871,7 @@ function drawRail() {
 	if (ctx === null) return;
 	const dpr = Math.max(1, window.devicePixelRatio || 1);
 	const width = waveWidth;
-	const height = RAIL_HEIGHT + LABEL_BAND;
+	const height = railHeight;
 	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 	ctx.clearRect(0, 0, rail.clientWidth, rail.clientHeight);
 	ctx.save();
@@ -894,7 +905,7 @@ function drawRail() {
 		hoverFrac: dragging || !hoverInView ? null : hoverView,
 		hoverMarker: hoverMarker === -1 ? undefined : hoverMarker,
 		revealLabels: !dragging && hoverInView,
-		labelBand: LABEL_BAND,
+		labelBand: railLabelBand,
 		colorMode: settings.colorMode,
 		...(showOwnTimes
 			? { elapsed: formatTime(position), remaining: `-${formatTime(Math.max(0, duration - position))}` }
