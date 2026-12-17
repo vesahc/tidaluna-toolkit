@@ -35,6 +35,7 @@ import { marksStore, metaStore, notifyMarksChanged } from "./marksStore";
 import { initMarkedTracksPage, setMarkedTracksPageVisible } from "./markedTracksPage";
 import { LABEL_BAND, MARKER_HIT_PX, RAIL_HEIGHT, columnCount, fractionAtX, markIndexAtX, paintRail, type MarkerGlyph, type RailColors } from "./paint";
 import { PEAK_BUCKETS, packPeaks, shapeColumns, unpackPeaks } from "./peaks";
+import { MAX_EXTRAPOLATION_MS, positionAt } from "./playbackPosition";
 import { dropCachedPeaks, peaksStore, storePackedPeaks } from "./peaksStore";
 import { settings } from "./settingsStore";
 import { fetchTrackBytes } from "./stream.native";
@@ -111,9 +112,15 @@ ipcRenderer.on(unloads, "client.playback.playersignal", (data: { signal?: string
 });
 
 function livePosition(): number {
-	if (lastSignalAt === 0 || !PlayState.playing) return lastPosition || PlayState.currentTime || 0;
-	const extrapolated = lastPosition + (performance.now() - lastSignalAt) / 1000;
-	return duration > 0 ? Math.min(duration, extrapolated) : extrapolated;
+	const elapsed = lastSignalAt === 0 ? Infinity : performance.now() - lastSignalAt;
+	const playerTime = PlayState.currentTime;
+	const playerPlausible = Number.isFinite(playerTime) && playerTime > 0 && (duration <= 0 || playerTime <= duration);
+	// Player signals can go quiet (pause, seek, a dropped signal). Past the cap the anchor is
+	// stale: use the player's own live position while it is plausible instead of extrapolating
+	// across the gap (which used to throw the playhead to the end of the track)
+	if (elapsed > MAX_EXTRAPOLATION_MS && playerPlausible) return playerTime;
+	if (!PlayState.playing) return lastPosition || (Number.isFinite(playerTime) ? playerTime : 0);
+	return positionAt(lastPosition, elapsed, true, duration);
 }
 
 // #endregion
@@ -1001,6 +1008,8 @@ let needsDraw = true;
 
 let lastSettingsKey = "";
 
+let wasPlaying = false;
+
 function frame() {
 	rafHandle = 0;
 	if (!settings.enabled) {
@@ -1009,6 +1018,18 @@ function frame() {
 		return;
 	}
 	rafHandle = requestAnimationFrame(frame);
+	const playingNow = PlayState.playing;
+	if (playingNow !== wasPlaying) {
+		wasPlaying = playingNow;
+		if (playingNow) {
+			// Resuming: restart the extrapolation anchor at the player's position so the paused
+			// stretch isn't added to it
+			const playerTime = PlayState.currentTime;
+			if (Number.isFinite(playerTime) && playerTime >= 0) lastPosition = playerTime;
+			lastSignalAt = performance.now();
+		}
+		needsDraw = true;
+	}
 	// React to settings toggles even while paused
 	const settingsKey = `${settings.enabled}|${settings.colorMode}|${settings.liftControls}`;
 	if (settingsKey !== lastSettingsKey) {

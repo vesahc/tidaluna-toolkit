@@ -236,10 +236,11 @@ export function paintRail(ctx: CanvasRenderingContext2D, options: PaintOptions):
 		ctx.globalAlpha = 1;
 	}
 
-	// Playhead: one bright hairline at the played edge.
-	if (playedFrac > 0 && playedFrac < 1) {
+	// Playhead: one bright hairline at the played edge, including the very start and end of the track
+	if (width > 0 && playedFrac >= 0 && playedFrac <= 1) {
+		const x = Math.min(width - 1, Math.max(0, Math.round(width * playedFrac)));
 		ctx.fillStyle = colors.text;
-		ctx.fillRect(Math.round(width * playedFrac), 0, 1, waveH);
+		ctx.fillRect(x, 0, 1, waveH);
 	}
 
 	// Elapsed and remaining times, at the ends of the label band
