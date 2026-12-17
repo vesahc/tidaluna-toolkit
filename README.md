@@ -30,8 +30,8 @@ and **hot cues** per track.
   undoes a move, rename or nudge like any other edit.
 - **Marked tracks page** — Luna Settings has a **Marked tracks** tab (also reachable from the
   profile menu, which opens straight to it) listing every track with markers or hot cues on
-  this machine: artist above track title, genre, key (Camelot + musical name, e.g. `8A · Am`)
-  and BPM inline beside them, release date and date added, plus the cue/marker times as
+  this machine: artist above track title, genre pill inline with the title, key (Camelot + musical
+  name, e.g. `8A · Am`) and BPM beside the duration on the right, release date and date added, plus the cue/marker times as
   chips (`1 · 0:42`, `M1 · 1:05`). Click a track to play it, or a chip to play and jump to
   that mark. A marker chip has a label half: click it (or `+ label`) to rename the marker
   inline right on the page (Enter/blur saves, Escape cancels, empty clears; existing labels
@@ -81,8 +81,10 @@ and **hot cues** per track.
   the fill and fires a single `PlayState.seek` on release.
 - **Wheel zoom** — scroll the wheel over the rail to zoom around the pointer (up to 50×
   the whole track); horizontal trackpad scroll or Shift+wheel pans while zoomed, and `Esc`
-  returns to the whole track. While zoomed and playing the window follows the playhead.
-  Cues placed while zoomed land at the stored 1200-bucket resolution (~0.2 s per bucket on a
+  or `W` returns to the whole track. While zoomed and playing the playhead is followed
+  until you zoom or pan by hand — after that the view stays where you put it until you
+  seek, jump, or change track. Cues placed while zoomed land at the stored 1200-bucket
+  resolution (~0.2 s per bucket on a
   four-minute track), so the zoom helps placement, not the underlying analysis detail.
   Turn **Wheel zoom** off in the settings to ignore scrolling over the rail and keep the full track.
 
@@ -110,6 +112,7 @@ or add that URL as a store. Updates arrive through the Plugin Store.
 | `Cmd`/`Ctrl`+`Shift`+`R` | Recompute the current track's waveform (drops its cached peaks first) |
 | `Cmd`+`Z` / `Ctrl`+`Z` | Undo the last marker or hot cue edit |
 | `M` | Add a marker at the playhead |
+| `W` | Reset the waveform zoom (show the whole track) |
 | `Alt`+`←` / `Alt`+`→` | Jump to the previous / next marker or cue (wraps around) |
 | `Alt`+`Shift`+`←` / `→` | Nudge the nearest mark (within 2 s of the playhead) 10 ms earlier / later |
 | `Cmd`/`Ctrl`+`Alt`+`Shift`+`←` / `→` | Nudge the nearest mark 100 ms earlier / later |

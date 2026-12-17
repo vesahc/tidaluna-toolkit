@@ -73,6 +73,7 @@ function setTrack(item: MediaItem | undefined) {
 	scrubbed = false;
 	hoverFrac = null;
 	viewport = FULL_VIEWPORT;
+	viewportPinned = false;
 	// The new track starts at 0: don't carry the previous track's position (or jump target) over
 	// until the player's first media.currenttime signal for it arrives
 	lastPosition = 0;
@@ -333,6 +334,8 @@ function seekTo(time: number) {
 	PlayState.seek(time);
 	lastPosition = time;
 	lastSignalAt = performance.now();
+	// An explicit jump brings the playhead back into the zoomed window
+	viewportPinned = false;
 	requestDraw();
 }
 
@@ -515,6 +518,11 @@ let waveLeft = 0;
 let waveWidth = 0;
 /** Slice of the track shown on the rail; the whole track until zoomed with the wheel. */
 let viewport: Viewport = FULL_VIEWPORT;
+/**
+ * True once the user has panned or zoomed by hand: the playing playhead stops pulling the
+ * viewport along until an explicit seek, a track change, or a reset zoom.
+ */
+let viewportPinned = false;
 
 const isMac = /Mac/.test(navigator.platform || navigator.userAgent);
 
@@ -770,8 +778,9 @@ function drawRail() {
 
 	const position = scrubFrac !== null && duration > 0 ? scrubFrac * duration : livePosition();
 	const playedTrackFrac = duration > 0 ? Math.min(1, Math.max(0, position / duration)) : 0;
-	// While zoomed and playing, page the window along with the playhead so it never runs out of view
-	if (PlayState.playing && scrubFrac === null && isZoomed(viewport)) viewport = followViewport(viewport, playedTrackFrac);
+	// While zoomed and playing, page the window along with the playhead — unless the user
+	// panned or zoomed by hand, in which case the view stays where they put it
+	if (PlayState.playing && scrubFrac === null && isZoomed(viewport) && !viewportPinned) viewport = followViewport(viewport, playedTrackFrac);
 	const playedFrac = viewFrac(viewport, playedTrackFrac);
 
 	const columns = trackId === undefined ? undefined : columnsFor(trackId, columnCount(width), viewport);
@@ -818,6 +827,7 @@ function onWheel(event: WheelEvent) {
 		if (!isZoomed(viewport)) return;
 		const length = Math.max(1, waveWidth);
 		viewport = panViewport(viewport, (panDelta / length) * span);
+		viewportPinned = true;
 		requestDraw();
 		return;
 	}
@@ -826,6 +836,7 @@ function onWheel(event: WheelEvent) {
 	const focus = trackFrac(viewport, fractionAtX(event.clientX - rect.left - waveLeft, waveWidth));
 	const delta = Math.max(-240, Math.min(240, event.deltaY));
 	viewport = zoomViewport(viewport, focus, Math.exp(-delta * 0.002));
+	viewportPinned = true;
 	requestDraw();
 }
 
@@ -1102,6 +1113,7 @@ function onPointerUp(event: PointerEvent) {
 	// Hold the extrapolated position at the target until the next player signal
 	lastPosition = frac * duration;
 	lastSignalAt = performance.now();
+	viewportPinned = false;
 	requestDraw();
 }
 
@@ -1210,6 +1222,18 @@ function registerShortcuts() {
 		action: () => (settings.hotkeys ? addMarkerAtPlayhead() : false),
 	});
 	Shortcut.register(unloads, {
+		id: "waveform-seekbar.zoom.reset",
+		keys: "W",
+		label: "Reset waveform zoom (show the whole track)",
+		action: () => {
+			if (!settings.hotkeys || !isZoomed(viewport)) return false;
+			viewport = FULL_VIEWPORT;
+			viewportPinned = false;
+			requestDraw();
+			return true;
+		},
+	});
+	Shortcut.register(unloads, {
 		id: "waveform-seekbar.undo",
 		keys: ["Meta+Z", "Ctrl+Z"],
 		label: "Undo the last marker or hot cue edit",
@@ -1313,6 +1337,7 @@ function onKeyDown(event: KeyboardEvent) {
 		event.preventDefault();
 		event.stopPropagation();
 		viewport = FULL_VIEWPORT;
+		viewportPinned = false;
 		requestDraw();
 		return;
 	}
