@@ -190,7 +190,8 @@ const styles = {
 		maxWidth: 140,
 	} as React.CSSProperties,
 	chipLabelInput: { ...controlStyle, fontFamily: mono, fontSize: 11, padding: "1px 7px", width: 130, borderRadius: 999 } as React.CSSProperties,
-	rowMeta: { display: "inline-flex", alignItems: "baseline", gap: 8, flex: "0 0 auto", fontFamily: mono } as React.CSSProperties,
+	rowMeta: { display: "inline-flex", alignItems: "baseline", gap: 2, flex: "0 0 auto", fontFamily: mono } as React.CSSProperties,
+	sep: { fontSize: 9, opacity: 0.5, margin: "0 3px", fontWeight: 400, lineHeight: 1 } as React.CSSProperties,
 	duration: { fontFamily: mono, fontSize: 12, opacity: 0.6, minWidth: 40, textAlign: "right", flex: "0 0 auto" } as React.CSSProperties,
 	empty: { opacity: 0.7, padding: "16px 4px" } as React.CSSProperties,
 	check: { margin: "3px 0 0", accentColor: accent, cursor: "pointer", flex: "0 0 auto" } as React.CSSProperties,
@@ -964,10 +965,15 @@ const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, pinned
 					<span style={styles.rowMeta}>
 						{headline.key !== undefined && (
 							<span style={{ color: camelotColor(headline.camelot), fontWeight: 600, fontSize: 12 }} title={headline.camelot !== undefined ? `Camelot ${headline.camelot}` : "Musical key"}>
-								{headline.key}
+								{headline.key.split(" · ").map((part, i) => (
+									<React.Fragment key={part}>
+										{i > 0 && <span style={styles.sep}>·</span>}
+										{part}
+									</React.Fragment>
+								))}
 							</span>
 						)}
-						{headline.key !== undefined && headline.bpm !== undefined && <span style={{ opacity: 0.45 }}>·</span>}
+						{headline.key !== undefined && headline.bpm !== undefined && <span style={styles.sep}>·</span>}
 						{headline.bpm !== undefined && (
 							<span style={{ color: headline.bpmColorValue, fontWeight: 600, fontSize: 12 }} title="Tempo">
 								{headline.bpm}
@@ -1067,7 +1073,9 @@ const LabelChip: React.FC<{ chip: TrackChip; onJump: () => void; onRename: (labe
 	return (
 		<span style={styles.markerChip} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
 			<button type="button" style={styles.markerChipJump} title={`Jump to ${chip.badge} at ${chip.timeText}`} onClick={onJump}>
-				{chip.badge} · {chip.timeText}
+				{chip.badge}
+				<span style={styles.sep}>·</span>
+				{chip.timeText}
 			</button>
 			{label !== undefined ? (
 				<button
