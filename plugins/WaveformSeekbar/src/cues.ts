@@ -803,7 +803,10 @@ function rowMatchesToken(row: MarkedTrackRow, token: string): boolean {
 		}
 	}
 	const labels = row.chips.map((chip) => chip.label ?? "").join(" ");
-	const haystack = `${row.title} ${row.artist} ${row.id} ${row.genre ?? ""} ${row.tags.join(" ")} ${row.key ?? ""} ${labels}`.toLowerCase();
+	const bpm = row.bpm !== undefined ? `${row.bpm} ${Math.round(row.bpm)}` : "";
+	const duration = row.duration > 0 ? `${row.duration} ${formatTime(row.duration)}` : "";
+	const dates = [row.publishedAt ?? "", row.addedAt !== undefined ? dayStamp(row.addedAt) : "", row.updatedAt !== undefined ? dayStamp(row.updatedAt) : ""].join(" ");
+	const haystack = `${row.title} ${row.artist} ${row.id} ${row.genre ?? ""} ${row.tags.join(" ")} ${row.key ?? ""} ${labels} ${bpm} ${duration} ${dates}`.toLowerCase();
 	return haystack.includes(token);
 }
 

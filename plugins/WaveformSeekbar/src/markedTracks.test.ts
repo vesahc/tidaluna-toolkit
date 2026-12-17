@@ -183,6 +183,9 @@ test("filter tokens cover artist, title, tag prefix, ranges and comparators, and
 	assert.deepEqual(filterMarkedRows(rows, "published:2019..2020").map((r) => r.id), ["1"]);
 	assert.deepEqual(filterMarkedRows(rows, "published:>=2021").map((r) => r.id), ["2"]);
 	assert.deepEqual(filterMarkedRows(rows, "has:key").map((r) => r.id), []);
+	assert.deepEqual(filterMarkedRows(rows, "124").map((r) => r.id), ["1"], "free text sees a raw BPM");
+	assert.deepEqual(filterMarkedRows(rows, "3:20").map((r) => r.id), ["2"], "free text sees a formatted duration");
+	assert.deepEqual(filterMarkedRows(rows, "2019").map((r) => r.id), ["1"], "free text sees the release year");
 	// Suggestions complete the token being typed, keeping earlier tokens
 	assert.deepEqual(filterSuggestions(rows, "tag:ba"), ["tag:bass", "tag:bassline"]);
 	assert.deepEqual(filterSuggestions(rows, "genre:funk tag:ba"), ["genre:funk tag:bass", "genre:funk tag:bassline"]);
