@@ -19,3 +19,12 @@ export function alignLift(row: VerticalBox, target: VerticalBox, minTop: number)
 	if (deficit <= 0) return deficit;
 	return Math.min(deficit, Math.max(0, Math.floor(row.top - minTop)));
 }
+
+/**
+ * Left edge for a rail extended left of its row: `gap` px past the track-info block, but only when
+ * that actually gains `minGain` px over the row's own left edge (otherwise the row is kept).
+ */
+export function extendLeftEdge(rowLeft: number, infoRight: number, gap: number, minGain = 16): number {
+	const edge = infoRight + gap;
+	return rowLeft - edge >= minGain ? edge : rowLeft;
+}

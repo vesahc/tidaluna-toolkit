@@ -31,7 +31,7 @@ import {
 import { peaksFromAudio } from "./decode";
 import { fetchTrackGenresV2 } from "./genres";
 import { resolveDigitChord } from "./keys";
-import { alignLift } from "./layout";
+import { alignLift, extendLeftEdge } from "./layout";
 import { scheduleLinkedSync } from "./linkedPlaylists";
 import { marksStore, metaStore, notifyMarksChanged } from "./marksStore";
 import { initMarkedTracksPage, setMarkedTracksPageVisible } from "./markedTracksPage";
@@ -52,6 +52,8 @@ export const unloads = new Set<LunaUnload>();
 const PEAKS_N = PEAK_BUCKETS;
 /** When the rail can't find the footer/progress bar it retries this often (ms). */
 const LOOKUP_INTERVAL_MS = 500;
+/** Gap (px) between the track info block and a rail extended left of its row. */
+const EXTEND_LEFT_GAP_PX = 8;
 
 // #region Track state
 
@@ -931,7 +933,7 @@ function layoutRail(): boolean {
 		// quality badge) up with the playback row and let the rail run under it in the freed
 		// space. Only lifts, never above the footer top; restored with the other shifts.
 		const utility = settings.liftRightControls ? (footer.querySelector('[class*="utilityContainer"]') as HTMLElement | null) : null;
-		let extended = false;
+		let rightEdge = rowRect.right;
 		if (utility !== null && controlsEl !== undefined) {
 			const ur = utility.getBoundingClientRect();
 			if (ur.width > 0 && ur.height > 0) {
@@ -939,23 +941,32 @@ function layoutRail(): boolean {
 				// Only widen past the row when everything in the utility row sits clear above the
 				// rail after the lift and there is real room on the right of the scrubber row
 				const after = utility.getBoundingClientRect();
-				const rightEdge = Math.min(after.right, footerRect.right);
-				if (lowestBottom(utility) <= canvasTop - 2 && rightEdge - rowRect.left > rowRect.width + 24) {
-					// TIDAL's time labels sit inside the old scrubber row; the widened rail draws its own at its ends
-					extended = true;
-					showOwnTimes = true;
-					canvasLeft = rowRect.left;
-					canvasWidth = rightEdge - rowRect.left;
-					waveLeft = 0;
-					waveWidth = canvasWidth;
-				}
+				const edge = Math.min(after.right, footerRect.right);
+				if (lowestBottom(utility) <= canvasTop - 2 && edge > rowRect.right + 24) rightEdge = edge;
 			} else {
 				utilityShift = restoreShift(utilityShift);
 			}
 		} else {
 			utilityShift = restoreShift(utilityShift);
 		}
-		if (extended) {
+		// Optionally start the rail at the right edge of the track info block, filling the gap
+		// between the info block and the playback row (the widest info block left of the row wins)
+		let leftEdge = rowRect.left;
+		if (settings.extendLeft) {
+			let infoRight = -Infinity;
+			for (const info of Array.from(footer.querySelectorAll<HTMLElement>('[class*="trackInfo"]'))) {
+				const ir = info.getBoundingClientRect();
+				if (ir.width > 0 && ir.height > 0 && ir.right <= rowRect.left + 1 && ir.right > infoRight) infoRight = ir.right;
+			}
+			if (infoRight > -Infinity) leftEdge = extendLeftEdge(rowRect.left, infoRight, EXTEND_LEFT_GAP_PX);
+		}
+		if (rightEdge > rowRect.right + 24 || leftEdge < rowRect.left - 16) {
+			// TIDAL's time labels sit inside the old scrubber row; the widened rail draws its own at its ends
+			showOwnTimes = true;
+			canvasLeft = leftEdge;
+			canvasWidth = rightEdge - leftEdge;
+			waveLeft = 0;
+			waveWidth = canvasWidth;
 			for (const t of times) hideStock([t]);
 			hiddenTimes = times;
 		} else {
@@ -1101,7 +1112,7 @@ function frame() {
 		needsDraw = true;
 	}
 	// React to settings toggles even while paused
-	const settingsKey = `${settings.enabled}|${settings.colorMode}|${settings.liftControls}|${settings.liftBreathing}|${settings.liftRightControls}`;
+	const settingsKey = `${settings.enabled}|${settings.colorMode}|${settings.liftControls}|${settings.liftBreathing}|${settings.liftRightControls}|${settings.extendLeft}`;
 	if (settingsKey !== lastSettingsKey) {
 		lastSettingsKey = settingsKey;
 		needsDraw = true;

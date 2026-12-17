@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { alignLift, LIFT_BREATHING_OPTIONS } from "./layout.ts";
+import { alignLift, extendLeftEdge, LIFT_BREATHING_OPTIONS } from "./layout.ts";
 
 test("LIFT_BREATHING_OPTIONS offers the default 8 px among ascending choices", () => {
 	assert.deepEqual([...LIFT_BREATHING_OPTIONS], [0, 4, 8, 12, 16]);
@@ -27,4 +27,20 @@ test("alignLift never asks for more lift than the room above the row", () => {
 
 test("alignLift goes negative when the row sits above the target so the lift settles back", () => {
 	assert.equal(alignLift({ top: 613, height: 40 }, { top: 633, height: 40 }, 603), -20);
+});
+
+test("extendLeftEdge starts just past the info block when it gains real room", () => {
+	// 1304-wide window: info block ends x306, scrubber row starts x457
+	assert.equal(extendLeftEdge(457, 306, 8), 314);
+});
+
+test("extendLeftEdge keeps the row's own left edge when the gap is too small", () => {
+	// 8 px past the info block leaves under 16 px of gain → not worth moving the edge
+	assert.equal(extendLeftEdge(320, 306, 8), 320);
+	// at the 1046-wide viewport (info ends 306, row starts 338) there is a 24 px gain → extends
+	assert.equal(extendLeftEdge(338, 306, 8), 314);
+});
+
+test("extendLeftEdge ignores an info block that overlaps the row", () => {
+	assert.equal(extendLeftEdge(338, 400, 8), 338);
 });

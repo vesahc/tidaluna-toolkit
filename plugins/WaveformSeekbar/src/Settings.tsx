@@ -14,6 +14,7 @@ export const Settings = () => {
 	const [liftControls, setLiftControls] = React.useState(settings.liftControls);
 	const [liftBreathing, setLiftBreathing] = React.useState(settings.liftBreathing);
 	const [liftRightControls, setLiftRightControls] = React.useState(settings.liftRightControls);
+	const [extendLeft, setExtendLeft] = React.useState(settings.extendLeft);
 	const [showMarkedTracks, setShowMarkedTracks] = React.useState(settings.showMarkedTracks);
 	const [zoom, setZoom] = React.useState(settings.zoom);
 
@@ -120,6 +121,15 @@ export const Settings = () => {
 				checked={liftRightControls}
 				onChange={(_, checked) => {
 					setLiftRightControls((settings.liftRightControls = checked));
+					notifySettingsChanged();
+				}}
+			/>
+			<LunaSwitchSetting
+				title="Extend seekbar left"
+				desc="In the Now Playing view, start the waveform rail at the right edge of the track info block so it fills the empty space left of the playback controls. Turn off to keep TIDAL's seekbar width on the left."
+				checked={extendLeft}
+				onChange={(_, checked) => {
+					setExtendLeft((settings.extendLeft = checked));
 					notifySettingsChanged();
 				}}
 			/>
