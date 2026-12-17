@@ -3,7 +3,7 @@
  * chapter-aware players. Pure and dependency-free at runtime (type-only imports) so
  * `node --test` can import this module directly.
  */
-import type { MarkedTrackRow, TrackChip } from "./cues";
+import type { MarkedTrackRow, TrackChip, TrackMarks, TrackMeta } from "./cues";
 
 export const EXPORT_FORMAT = "tidaluna-cue-set";
 export const EXPORT_VERSION = 1;
@@ -288,6 +288,196 @@ export function renderExport(doc: ExportSet, format: ExportFormat, date: Date = 
 		content,
 	};
 }
+
+// #region Cue-set import
+
+const SLOTS = 10;
+const MAX_LABEL_LENGTH = 32;
+const cleanImportLabel = (raw: unknown): string | undefined => {
+	if (typeof raw !== "string") return undefined;
+	const clean = raw.trim().slice(0, MAX_LABEL_LENGTH);
+	return clean === "" ? undefined : clean;
+};
+const roundImportMs = (time: number) => Math.round(Math.max(0, time) * 1000) / 1000;
+
+export type ParseExportSetResult = { ok: true; doc: ExportSet; skipped: number } | { ok: false; error: string };
+
+/**
+ * Validate a cue-set JSON text (the format written by {@link exportJson}) into a clean document.
+ * Corrupt tracks are skipped and counted; a file with the wrong format/version is an error.
+ */
+export function parseExportSet(text: string): ParseExportSetResult {
+	let raw: unknown;
+	try {
+		raw = JSON.parse(text);
+	} catch {
+		return { ok: false, error: "That file is not valid JSON." };
+	}
+	if (raw === null || typeof raw !== "object") return { ok: false, error: "That file is not a cue set." };
+	const input = raw as Partial<ExportSet>;
+	if (input.format !== EXPORT_FORMAT) return { ok: false, error: `Not a ${EXPORT_FORMAT} file.` };
+	if (input.version !== EXPORT_VERSION) return { ok: false, error: `Unsupported cue-set version ${String(input.version)} (expected ${EXPORT_VERSION}).` };
+	if (!Array.isArray(input.tracks)) return { ok: false, error: "Cue set has no tracks list." };
+
+	const tracks: ExportTrack[] = [];
+	let skipped = 0;
+	for (const value of input.tracks.slice(0, 5000)) {
+		if (value === null || typeof value !== "object") {
+			skipped++;
+			continue;
+		}
+		const item = value as Partial<ExportTrack>;
+		if (typeof item.id !== "string" || item.id.trim() === "") {
+			skipped++;
+			continue;
+		}
+		const id = item.id.trim();
+		const hotCues: ExportHotCues = {};
+		let labels: Record<string, string> | undefined;
+		if (item.hotCues !== null && typeof item.hotCues === "object") {
+			for (const [slot, time] of Object.entries(item.hotCues)) {
+				const n = Number(slot);
+				if (!Number.isInteger(n) || n < 1 || n > SLOTS || typeof time !== "number" || !Number.isFinite(time) || time < 0) continue;
+				hotCues[String(n)] = roundImportMs(time);
+			}
+		}
+		if (item.hotCueLabels !== undefined && item.hotCueLabels !== null && typeof item.hotCueLabels === "object") {
+			for (const [slot, rawLabel] of Object.entries(item.hotCueLabels)) {
+				const n = Number(slot);
+				const label = cleanImportLabel(rawLabel);
+				if (!Number.isInteger(n) || n < 1 || n > SLOTS || hotCues[String(n)] === undefined || label === undefined) continue;
+				labels = labels ?? {};
+				labels[String(n)] = label;
+			}
+		}
+		const markers: ExportMarker[] = [];
+		if (Array.isArray(item.markers)) {
+			for (const m of item.markers.slice(0, 1000)) {
+				if (m === null || typeof m !== "object") continue;
+				const mm = m as Partial<ExportMarker>;
+				if (typeof mm.time !== "number" || !Number.isFinite(mm.time) || mm.time < 0) continue;
+				const marker: ExportMarker = { time: roundImportMs(mm.time) };
+				const label = cleanImportLabel(mm.label);
+				if (label !== undefined) marker.label = label;
+				markers.push(marker);
+			}
+		}
+		markers.sort((a, b) => a.time - b.time);
+		const track: ExportTrack = {
+			id,
+			title: typeof item.title === "string" && item.title.trim() !== "" ? item.title.trim() : `Track ${id}`,
+			hotCues,
+			markers,
+		};
+		if (labels !== undefined) track.hotCueLabels = labels;
+		if (typeof item.artist === "string" && item.artist !== "") track.artist = item.artist;
+		if (typeof item.duration === "number" && Number.isFinite(item.duration) && item.duration > 0) track.duration = roundImportMs(item.duration);
+		if (typeof item.bpm === "number" && Number.isFinite(item.bpm) && item.bpm > 0) track.bpm = item.bpm;
+		if (typeof item.key === "string" && item.key !== "") track.key = item.key;
+		if (typeof item.musicalKey === "string" && item.musicalKey !== "") track.musicalKey = item.musicalKey;
+		if (typeof item.genre === "string" && item.genre !== "") track.genre = item.genre;
+		if (Array.isArray(item.tags)) {
+			const tags = Array.from(new Set(item.tags.filter((t): t is string => typeof t === "string").map((t) => t.trim()).filter((t) => t !== "")));
+			if (tags.length > 0) track.tags = tags;
+		}
+		if (typeof item.publishedAt === "string" && item.publishedAt !== "") track.publishedAt = item.publishedAt;
+		tracks.push(track);
+	}
+	if (tracks.length === 0) return { ok: false, error: "No usable tracks in that cue set." };
+	return {
+		ok: true,
+		doc: {
+			format: EXPORT_FORMAT,
+			version: EXPORT_VERSION,
+			exportedAt: typeof input.exportedAt === "string" ? input.exportedAt : new Date().toISOString(),
+			tracks,
+		},
+		skipped,
+	};
+}
+
+export interface CueSetMergeResult {
+	/** New or changed mark entries to apply (only touched track ids). */
+	marks: Record<string, TrackMarks>;
+	/** New or changed meta entries to apply (only touched track ids). */
+	meta: Record<string, TrackMeta>;
+	added: number;
+	updated: number;
+	unchanged: number;
+}
+
+/**
+ * Merge every track of `doc` into local marks/meta. A track's cue set is replaced by the
+ * imported one; metadata only fills missing fields and unions tags (existing tags survive).
+ */
+export function mergeCueSet(existingMarks: Record<string, TrackMarks>, existingMeta: Record<string, TrackMeta>, doc: ExportSet, now: number = Date.now()): CueSetMergeResult {
+	const result: CueSetMergeResult = { marks: {}, meta: {}, added: 0, updated: 0, unchanged: 0 };
+	for (const track of doc.tracks) {
+		const slots: (number | null)[] = new Array<number | null>(SLOTS).fill(null);
+		const labels: (string | null)[] = new Array<string | null>(SLOTS).fill(null);
+		let anyLabel = false;
+		for (const [slot, time] of Object.entries(track.hotCues)) {
+			const index = Number(slot) - 1;
+			slots[index] = roundImportMs(time);
+			const label = track.hotCueLabels?.[slot];
+			if (label !== undefined && label !== "") {
+				labels[index] = label;
+				anyLabel = true;
+			}
+		}
+		const markers = track.markers.map((marker) => {
+			const m: ExportMarker = { time: roundImportMs(marker.time) };
+			if (marker.label !== undefined && marker.label !== "") m.label = marker.label;
+			return m;
+		});
+		const nextMarks: TrackMarks = { slots, markers };
+		if (anyLabel) nextMarks.slotLabels = labels;
+
+		const prevMarks = existingMarks[track.id];
+		const hadMarks = prevMarks !== undefined && (prevMarks.markers.length > 0 || prevMarks.slots.some((s) => s !== null));
+		const sameMarks =
+			prevMarks !== undefined &&
+			JSON.stringify(prevMarks.slots) === JSON.stringify(slots) &&
+			JSON.stringify(prevMarks.markers) === JSON.stringify(markers) &&
+			JSON.stringify(prevMarks.slotLabels ?? null) === JSON.stringify(nextMarks.slotLabels ?? null);
+
+		const prevMeta = existingMeta[track.id] ?? {};
+		const tags: string[] = [...(prevMeta.tags ?? [])];
+		for (const tag of track.tags ?? []) {
+			if (!tags.some((existing) => existing.toLowerCase() === tag.toLowerCase())) tags.push(tag);
+		}
+		const nextMeta: TrackMeta = { ...prevMeta };
+		if (nextMeta.title === undefined || nextMeta.title === "") nextMeta.title = track.title;
+		if ((nextMeta.artist === undefined || nextMeta.artist === "") && track.artist !== undefined) nextMeta.artist = track.artist;
+		if ((nextMeta.duration === undefined || nextMeta.duration <= 0) && track.duration !== undefined) nextMeta.duration = track.duration;
+		if ((nextMeta.bpm === undefined || nextMeta.bpm <= 0) && track.bpm !== undefined) nextMeta.bpm = track.bpm;
+		if ((nextMeta.genre === undefined || nextMeta.genre === "") && track.genre !== undefined) nextMeta.genre = track.genre;
+		if ((nextMeta.publishedAt === undefined || nextMeta.publishedAt === "") && track.publishedAt !== undefined) nextMeta.publishedAt = track.publishedAt;
+		// The canonical doc stores the musical key ("Am"); TrackMeta keeps TIDAL's pitch class + scale.
+		if ((nextMeta.key === undefined || nextMeta.key === "") && track.musicalKey !== undefined) {
+			const match = /^([A-G][#b]?)(m?)$/i.exec(track.musicalKey.trim());
+			if (match !== null) {
+				nextMeta.key = match[1]!.toUpperCase();
+				nextMeta.keyScale = match[2] === "m" ? "MINOR" : "MAJOR";
+			}
+		}
+		if (tags.length > 0) nextMeta.tags = tags;
+		const metaChanged = JSON.stringify(nextMeta) !== JSON.stringify(prevMeta);
+		if (sameMarks && !metaChanged) {
+			result.unchanged++;
+			continue;
+		}
+		if (nextMeta.addedAt === undefined) nextMeta.addedAt = now;
+		nextMeta.updatedAt = now;
+		result.marks[track.id] = nextMarks;
+		result.meta[track.id] = nextMeta;
+		if (hadMarks) result.updated++;
+		else result.added++;
+	}
+	return result;
+}
+
+// #endregion
 
 // #region ZIP bundle (stored entries, no compression; CRC-32 + local headers + central directory)
 

@@ -19,7 +19,7 @@ import {
 	type TrackMeta,
 } from "./cues";
 import { ExportDialog } from "./ExportDialog";
-import { rowsForExport } from "./exportSet";
+import { mergeCueSet, parseExportSet, rowsForExport } from "./exportSet";
 import { fetchTrackGenresV2 } from "./genres";
 import { marksStore, metaStore, notifyMarksChanged, subscribeMarks, viewsStore } from "./marksStore";
 import { PlaylistDialog } from "./PlaylistDialog";
@@ -362,6 +362,8 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 	const [exportRows, setExportRows] = React.useState<MarkedTrackRow[] | undefined>(undefined);
 	const [removeIds, setRemoveIds] = React.useState<string[] | undefined>(undefined);
 	const [notice, setNotice] = React.useState<string | undefined>(undefined);
+	const [importStatus, setImportStatus] = React.useState<{ text: string; error?: boolean } | undefined>(undefined);
+	const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 	React.useEffect(() => subscribeMarks(() => setTick((tick) => tick + 1)), []);
 	React.useEffect(() => {
 		const update = () => {
@@ -486,6 +488,30 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 			return next;
 		});
 	};
+	const onImportFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+		const file = event.target.files?.[0];
+		event.target.value = "";
+		if (file === undefined) return;
+		try {
+			const parsed = parseExportSet(await file.text());
+			if (!parsed.ok) {
+				setImportStatus({ text: parsed.error, error: true });
+				return;
+			}
+			const merged = mergeCueSet(marksStore.tracks, metaStore.tracks, parsed.doc);
+			const changedMarks = Object.keys(merged.marks).length > 0;
+			const changedMeta = Object.keys(merged.meta).length > 0;
+			if (changedMarks) marksStore.tracks = { ...marksStore.tracks, ...merged.marks };
+			if (changedMeta) metaStore.tracks = { ...metaStore.tracks, ...merged.meta };
+			if (changedMarks || changedMeta) notifyMarksChanged();
+			const parts = [`${merged.added} new`, `${merged.updated} updated`];
+			if (merged.unchanged > 0) parts.push(`${merged.unchanged} unchanged`);
+			if (parsed.skipped > 0) parts.push(`${parsed.skipped} skipped`);
+			setImportStatus({ text: `Imported ${parsed.doc.tracks.length} track${parsed.doc.tracks.length === 1 ? "" : "s"} from ${file.name}: ${parts.join(", ")}.` });
+		} catch (err) {
+			setImportStatus({ text: err instanceof Error && err.message !== "" ? err.message : "Import failed.", error: true });
+		}
+	};
 
 	const removeTracks = (ids: string[]) => {
 		const drop = new Set(ids);
@@ -587,6 +613,21 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 				>
 					Export all…
 				</button>
+				<button
+					type="button"
+					style={styles.action}
+					title="Import a cue-set JSON file exported from this plugin (replaces that track's cues/markers; fills missing metadata, adds tags)"
+					onClick={() => fileInputRef.current?.click()}
+				>
+					Import cue set…
+				</button>
+				<input
+					ref={fileInputRef}
+					type="file"
+					accept=".json,application/json"
+					style={{ display: "none" }}
+					onChange={(event) => void onImportFile(event)}
+				/>
 				<span style={styles.divider} aria-hidden />
 				<button
 					type="button"
@@ -608,6 +649,11 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 					{pendingMeta ? "Refreshing metadata…" : "Refresh metadata"}
 				</button>
 			</div>
+			{importStatus !== undefined && (
+				<div style={{ fontSize: 12, color: importStatus.error ? "#ff8a8a" : "#8be28b" }} role="status">
+					{importStatus.text}
+				</div>
+			)}
 			<div style={styles.viewsBar} data-marked-views>
 				<span style={styles.viewsLabel}>Views</span>
 				{views.map((view) => {
