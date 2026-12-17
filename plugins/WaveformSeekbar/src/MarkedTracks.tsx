@@ -18,6 +18,8 @@ import {
 	type TrackChip,
 	type TrackMeta,
 } from "./cues";
+import { ExportDialog } from "./ExportDialog";
+import { rowsForExport } from "./exportSet";
 import { fetchTrackGenresV2 } from "./genres";
 import { marksStore, metaStore, notifyMarksChanged, subscribeMarks, viewsStore } from "./marksStore";
 import { PlaylistDialog } from "./PlaylistDialog";
@@ -317,6 +319,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 	const [namingView, setNamingView] = React.useState(false);
 	const [viewDraft, setViewDraft] = React.useState("");
 	const [playlistIds, setPlaylistIds] = React.useState<string[] | undefined>(undefined);
+	const [exportRows, setExportRows] = React.useState<MarkedTrackRow[] | undefined>(undefined);
 	React.useEffect(() => subscribeMarks(() => setTick((tick) => tick + 1)), []);
 	React.useEffect(() => {
 		const update = () => {
@@ -460,6 +463,15 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 					</button>
 					<button
 						type="button"
+						style={{ ...styles.refresh, opacity: rows.length === 0 ? 0.5 : 0.85 }}
+						disabled={rows.length === 0}
+						title={`Export the ${rows.length} track${rows.length === 1 ? "" : "s"} currently shown as JSON, M3U, chapters or Rekordbox XML`}
+						onClick={() => setExportRows(rows)}
+					>
+						Export view…
+					</button>
+					<button
+						type="button"
 						style={{ ...styles.refresh, opacity: pendingMeta ? 0.5 : 0.85 }}
 						disabled={pendingMeta}
 						title="Re-read key, BPM, genre and dates from TIDAL for every marked track"
@@ -588,6 +600,9 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 					<button type="button" style={styles.barButton} onClick={() => setPlaylistIds(Array.from(selected))}>
 						Playlist from selection…
 					</button>
+					<button type="button" style={styles.barButton} onClick={() => setExportRows(rowsForExport(rows, selected))}>
+						Export selection…
+					</button>
 					<button type="button" style={styles.barButton} onClick={() => setSelected(new Set())}>
 						Clear selection
 					</button>
@@ -650,6 +665,17 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 						}}
 					>
 						Add to playlist…
+					</button>
+					<button
+						type="button"
+						role="menuitem"
+						style={styles.menuItem}
+						onClick={() => {
+							setExportRows([menu.row]);
+							setMenu(undefined);
+						}}
+					>
+						Export cue set…
 					</button>
 					{menu.row.camelot !== undefined && (
 						<button
@@ -754,6 +780,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 				</div>
 			)}
 			{playlistIds !== undefined && <PlaylistDialog ids={playlistIds} onClose={() => setPlaylistIds(undefined)} />}
+			{exportRows !== undefined && <ExportDialog rows={exportRows} onClose={() => setExportRows(undefined)} />}
 		</div>
 	);
 };

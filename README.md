@@ -50,6 +50,23 @@ and **hot cues** per track.
   `Playlist from view…` to take every track currently shown, or right-click a row →
   `Add to playlist…`. The dialog creates a new unlisted playlist with those tracks in list
   order or appends them to one of your existing playlists.
+- **Export cue sets** — `Export view…` (every track currently shown), `Export selection…`
+  (ticked rows) or right-click a row → `Export cue set…` opens a dialog that saves the cue
+  set in four formats:
+  - **Cue set JSON** — the canonical document: track id, title/artist, duration, BPM, Camelot
+    and musical key, genre, tags, release date, hot cues as a slot → seconds map, and markers
+    as `{ time, label? }` in time order (`format: "tidaluna-cue-set"`, `version: 1`).
+  - **M3U playlist** — `#EXTM3U` + `#EXTINF:<seconds>,<artist> - <title>` entries linking to
+    `https://tidal.com/browse/track/<id>`, in list order.
+  - **Chapter markers (text)** — one `# Title — Artist` section per track followed by
+    `m:ss Label` lines sorted by time (`Cue 3` for hot cues, the label or `M2` for markers; a
+    hot cue wins when a marker sits on the same spot).
+  - **Rekordbox XML** — `DJ_PLAYLISTS` 1.0.0 collection with `POSITION_MARK` cues and a
+    playlist in list order: hot cue slots 1–8 map to hot cues A–H (`Num` 0–7), slots 9–10
+    and markers become memory cues (`Num="-1"`). Cue positions only — no audio `Location`,
+    since the audio lives on TIDAL.
+  Files are named `cue-set-track-<id>-<date>.<ext>` for one track or
+  `cue-set-<n>-tracks-<date>.<ext>` for a list. Importing cue sets is tracked in #10.
 - **Click/drag to seek** — drag across the rail (or the gaps between controls) to scrubs
   the fill and fires a single `PlayState.seek` on release.
 - **Wheel zoom** — scroll the wheel over the rail to zoom around the pointer (up to 50×
@@ -119,7 +136,8 @@ peaks are keyed by TIDAL track ID, views are a list:
 - `WaveformSeekbar.peaks.v2` — `{ tracks: { [trackId]: <base64 of 1200 quantised buckets> } }` (LRU-capped at 3000 tracks)
 
 Cues and markers live only on this machine/profile; they survive TIDAL updates and
-plugin reinstalls, not clearing TIDAL's site data. Export/import is on the roadmap.
+plugin reinstalls, not clearing TIDAL's site data. Export is in the Marked tracks page
+(JSON, M3U, chapters, Rekordbox XML); importing cue sets is on the roadmap (#10).
 
 ## Development
 
