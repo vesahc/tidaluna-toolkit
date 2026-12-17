@@ -1,7 +1,7 @@
 /**
- * A-B loop rules: pick the region between two existing marks around the playhead and decide
- * when playback has run past the loop end. Dependency-free (the caller passes sorted
- * checkpoint times) so `node --test` can cover the edge cases without a player.
+ * A-B loop rules: place the start mark with `L`, finish on an end mark with the second `L`,
+ * and restart at the start once playback reaches the end. Dependency-free (the caller passes
+ * sorted checkpoint times) so `node --test` can cover the edge cases without a player.
  */
 
 export interface LoopRange {
@@ -15,29 +15,20 @@ export interface LoopState extends LoopRange {
 	restartAt: number;
 }
 
-/** How close to a mark the playhead counts as being on it when choosing the loop region. */
+/** A loop start dropped by the first `L`, waiting for the second `L` to place the end mark. */
+export interface LoopAnchor {
+	trackId: string;
+	start: number;
+}
+
+/** How close to a mark the playhead counts as being on it (also the tolerance for leaving a loop by seek). */
 export const LOOP_POSITION_TOLERANCE = 0.05;
 
 /** Ignore a stale position signal and back-to-back restarts this long after a loop jump (ms). */
 export const LOOP_RESTART_GUARD_MS = 400;
 
-/**
- * The two marks to loop between for the playhead at `position`: the checkpoint times directly
- * before and after it. Before the first checkpoint that is the first pair, after the last it
- * is the last pair, and exactly on a checkpoint the next segment starts there. Undefined
- * when there are fewer than two checkpoints.
- */
-export function loopRangeFor(points: readonly number[], position: number): LoopRange | undefined {
-	const sorted = [...points].sort((a, b) => a - b);
-	if (sorted.length < 2) return undefined;
-	let startIndex = -1;
-	for (let i = 0; i < sorted.length; i++) {
-		if (sorted[i]! <= position + LOOP_POSITION_TOLERANCE) startIndex = i;
-	}
-	if (startIndex < 0) return { start: sorted[0]!, end: sorted[1]! };
-	if (startIndex >= sorted.length - 1) return { start: sorted[sorted.length - 2]!, end: sorted[sorted.length - 1]! };
-	return { start: sorted[startIndex]!, end: sorted[startIndex + 1]! };
-}
+/** Shortest loop the two-press `L` flow starts (seconds); also longer than the restart guard. */
+export const LOOP_MIN_SPAN_S = 0.5;
 
 /** True when playback has reached the loop end and is not inside the post-jump guard window. */
 export function loopShouldRestart(position: number, range: LoopRange, restartAt: number, now: number, guardMs = LOOP_RESTART_GUARD_MS): boolean {
@@ -54,4 +45,23 @@ export function leavesLoopRange(position: number, range: LoopRange): boolean {
 export function loopBoundsExist(points: readonly number[], range: LoopRange): boolean {
 	const has = (time: number) => points.some((point) => Math.abs(point - time) <= LOOP_POSITION_TOLERANCE);
 	return has(range.start) && has(range.end);
+}
+
+/** The checkpoint time within `tolerance` of `position`, if any, so a loop bound reuses a mark already there. */
+export function checkpointTimeAt(points: readonly number[], position: number, tolerance = LOOP_POSITION_TOLERANCE): number | undefined {
+	let best: number | undefined;
+	let bestDistance = Infinity;
+	for (const point of points) {
+		const distance = Math.abs(point - position);
+		if (distance <= tolerance && distance < bestDistance) {
+			best = point;
+			bestDistance = distance;
+		}
+	}
+	return best;
+}
+
+/** Round a playhead time to the millisecond precision markers are stored at. */
+export function roundMarkerTime(time: number): number {
+	return Math.round(time * 1000) / 1000;
 }

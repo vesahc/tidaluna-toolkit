@@ -1,30 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { leavesLoopRange, loopBoundsExist, loopRangeFor, loopShouldRestart, LOOP_RESTART_GUARD_MS } from "./loop.ts";
-
-test("loopRangeFor picks the two checkpoints around the playhead", () => {
-	const points = [10, 30, 50];
-	assert.deepEqual(loopRangeFor(points, 20), { start: 10, end: 30 });
-	assert.deepEqual(loopRangeFor(points, 40), { start: 30, end: 50 });
-});
-
-test("loopRangeFor loops the first pair before the first mark and the last pair after the last", () => {
-	const points = [10, 30, 50];
-	assert.deepEqual(loopRangeFor(points, 0), { start: 10, end: 30 });
-	assert.deepEqual(loopRangeFor(points, 90), { start: 30, end: 50 });
-});
-
-test("loopRangeFor treats the playhead sitting on a checkpoint as the start of that segment", () => {
-	const points = [10, 30, 50];
-	assert.deepEqual(loopRangeFor(points, 30), { start: 30, end: 50 });
-});
-
-test("loopRangeFor needs at least two checkpoints and sorts its input", () => {
-	assert.equal(loopRangeFor([], 10), undefined);
-	assert.equal(loopRangeFor([10], 10), undefined);
-	assert.deepEqual(loopRangeFor([50, 10, 30], 20), { start: 10, end: 30 });
-});
+import { checkpointTimeAt, leavesLoopRange, loopBoundsExist, loopShouldRestart, LOOP_RESTART_GUARD_MS } from "./loop.ts";
 
 test("loopShouldRestart triggers at the end and respects the guard window", () => {
 	const range = { start: 10, end: 30 };
@@ -51,4 +28,12 @@ test("loopBoundsExist survives edits elsewhere but drops when a bound moves or g
 	assert.equal(loopBoundsExist([10, 20, 30], range), true);
 	assert.equal(loopBoundsExist([10, 35], range), false);
 	assert.equal(loopBoundsExist([30], range), false);
+});
+
+test("checkpointTimeAt reuses a mark only when the playhead is on it", () => {
+	const points = [10, 30, 50];
+	assert.equal(checkpointTimeAt(points, 30.02), 30);
+	assert.equal(checkpointTimeAt(points, 30.2), undefined);
+	assert.equal(checkpointTimeAt(points, 0), undefined);
+	assert.equal(checkpointTimeAt([30, 30.04], 30.03), 30.04);
 });

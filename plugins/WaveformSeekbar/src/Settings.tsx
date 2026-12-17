@@ -44,7 +44,10 @@ export const Settings = () => {
 								<b>W</b> — reset waveform zoom (whole track)
 							</li>
 							<li>
-								<b>L</b> — loop between the two marks around the playhead
+								<b>L</b> — drop the loop start marker; press again to drop the end marker and loop
+							</li>
+							<li>
+								<b>Shift+L</b> — stop the loop (its markers stay)
 							</li>
 							<li>
 								<b>Alt/Option + ← / →</b> — previous / next marker or hot cue

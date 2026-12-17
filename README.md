@@ -139,12 +139,14 @@ and **hot cues** per track.
   `Cancel` button (stops after the current track; need **Show waveform** on). The cache
   holds up to 3000 tracks and evicts the oldest unmarked entries first — a track with hot
   cues or markers is never evicted to make room.
-- **A-B loop** — press `L` to loop the stretch between the two marks either side of the
-  playhead (before the first mark it loops the first pair, after the last mark the last pair;
-  exactly on a mark it loops from that mark to the next). The looped stretch is tinted on the
-  rail, and playback jumps back to the start mark when it reaches the end mark. `L` again
-  stops the loop; moving or deleting a boundary mark, jumping outside the stretch, or changing
-  track also ends it. The jump is a seek from the plugin, so expect a short gap at the loop
+- **A-B loop** — press `L` to drop a marker at the playhead as the loop start, then press
+  `L` again at the end point: that drops a second marker and loops the stretch between the
+  two. A mark already under the playhead is reused instead of duplicated, and the two
+  markers stay as ordinary markers (editable, exportable, filtered by `label:`); the looped
+  stretch is tinted on the rail. `Shift+L` stops the loop and keeps the markers; moving or
+  deleting a boundary mark, jumping outside the stretch, changing track or turning Show
+  waveform off also ends it. Pressing `L` while a loop is running starts a new loop (drops a
+  new start marker). The jump is a seek from the plugin, so expect a short gap at the loop
   point rather than a gapless sampler loop.
 - **Click/drag to seek** — drag across the rail (or the gaps between controls) to scrubs
   the fill and fires a single `PlayState.seek` on release.
@@ -184,7 +186,8 @@ or add that URL as a store. Luna derives the plugin's update URL from the store 
 | `Cmd`+`Z` / `Ctrl`+`Z` | Undo the last marker or hot cue edit |
 | `M` | Add a marker at the playhead |
 | `W` | Reset the waveform zoom (show the whole track) |
-| `L` | Toggle the A-B loop between the two marks around the playhead |
+| `L` | Drop the loop start marker; press again to drop the end marker and loop |
+| `Shift+L` | Stop the A-B loop (its markers stay) |
 | `Alt`+`←` / `Alt`+`→` | Jump to the previous / next marker or cue (wraps around) |
 | `Alt`+`Shift`+`←` / `→` | Nudge the nearest mark (within 2 s of the playhead) 10 ms earlier / later |
 | `Cmd`/`Ctrl`+`Alt`+`Shift`+`←` / `→` | Nudge the nearest mark 100 ms earlier / later |
