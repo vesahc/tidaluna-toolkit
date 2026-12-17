@@ -1,4 +1,4 @@
-import { ReactiveStore, Tracer, type LunaUnload } from "@luna/core";
+import { Tracer, type LunaUnload } from "@luna/core";
 import { getPlaybackInfo, ipcRenderer, MediaItem, PlayState, Shortcut } from "@luna/lib";
 import React from "react";
 
@@ -35,6 +35,7 @@ import { marksStore, metaStore, notifyMarksChanged } from "./marksStore";
 import { initMarkedTracksPage, setMarkedTracksPageVisible } from "./markedTracksPage";
 import { LABEL_BAND, MARKER_HIT_PX, RAIL_HEIGHT, columnCount, fractionAtX, markIndexAtX, paintRail, type MarkerGlyph, type RailColors } from "./paint";
 import { PEAK_BUCKETS, packPeaks, shapeColumns, unpackPeaks } from "./peaks";
+import { dropCachedPeaks, peaksStore, storePackedPeaks } from "./peaksStore";
 import { settings } from "./settingsStore";
 import { fetchTrackBytes } from "./stream.native";
 import { onSettingsChanged } from "./runtime";
@@ -46,17 +47,8 @@ export const { trace, errSignal } = Tracer("[WaveformSeekbar]");
 export const unloads = new Set<LunaUnload>();
 
 const PEAKS_N = PEAK_BUCKETS;
-/** How many tracks' peak shapes to keep in plugin storage before dropping the oldest. */
-const PEAK_CACHE_LIMIT = 3000;
 /** When the rail can't find the footer/progress bar it retries this often (ms). */
 const LOOKUP_INTERVAL_MS = 500;
-
-interface PeaksStore {
-	tracks: Record<string, string>;
-}
-
-// v2: 1200 buckets instead of 600, so old 600-bucket entries are ignored and recomputed
-const peaksStore = await ReactiveStore.getPluginStorage<PeaksStore>("WaveformSeekbar.peaks.v2", { tracks: {} });
 
 // #region Track state
 
@@ -418,7 +410,8 @@ function glyphsFor(): MarkerGlyph[] {
 
 // #region Peaks
 
-const pendingPeaks = new Set<string>();
+/** In-flight waveform computes, so a second request for the same track awaits the first instead of refetching. */
+const pendingPeaks = new Map<string, Promise<void>>();
 /** Wait before computing the next queue track's shape, so the current track's own compute finishes first. */
 const PREFETCH_DELAY_MS = 1500;
 let prefetchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -473,47 +466,110 @@ function columnsFor(id: string, cols: number, view: Viewport): number[] | undefi
 }
 
 function storePeaks(id: string, peaks: number[]) {
-	const ids = Object.keys(peaksStore.tracks);
-	if (!(id in peaksStore.tracks) && ids.length >= PEAK_CACHE_LIMIT) {
-		for (const old of ids.slice(0, ids.length - PEAK_CACHE_LIMIT + 1)) delete peaksStore.tracks[old];
-	}
-	peaksStore.tracks[id] = packPeaks(peaks);
+	storePackedPeaks(id, packPeaks(peaks));
 	requestDraw();
 }
 
-/** Read a track's loudness shape: LOW-quality stream bytes from native, decoded with WebAudio. */
-async function ensurePeaks(item: MediaItem, announce = false) {
-	if (!settings.enabled) return;
+/**
+ * Read a track's loudness shape: LOW-quality stream bytes from native, decoded with WebAudio.
+ * Resolves true when the track's peaks are cached afterwards (newly computed or already stored).
+ */
+async function ensurePeaks(item: MediaItem, announce = false): Promise<boolean> {
+	if (!settings.enabled) return false;
 	const id = String(item.id);
-	if (peaksStore.tracks[id] !== undefined || pendingPeaks.has(id)) return;
+	if (peaksStore.tracks[id] !== undefined) return true;
+	const inFlight = pendingPeaks.get(id);
+	if (inFlight !== undefined) {
+		await inFlight;
+		return peaksStore.tracks[id] !== undefined;
+	}
 	// Videos and some unavailable tracks have no audio stream shape to draw
-	if ((item.duration ?? 0) <= 0 || item.contentType !== "track") return;
-	pendingPeaks.add(id);
+	if ((item.duration ?? 0) <= 0 || item.contentType !== "track") return false;
+	const job = (async () => {
+		try {
+			const started = performance.now();
+			const info = await getPlaybackInfo(item.id, "LOW");
+			if (info === undefined || !settings.enabled) return;
+			const infoAt = performance.now();
+			const bytes = await fetchTrackBytes(info);
+			// Toggled off while the read was in flight: stop before decoding and writing storage
+			if (!settings.enabled) return;
+			const fetchAt = performance.now();
+			const audio = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+			const peaks = await peaksFromAudio(audio, PEAKS_N);
+			if (!settings.enabled) return;
+			const decodeAt = performance.now();
+			// The user may have skipped on while this was decoding: still cache, but only this
+			// track's own shape, never paint another track's
+			storePeaks(id, peaks);
+			const summary = `peaks ${id}: info ${Math.round(infoAt - started)}ms, audio ${Math.round(fetchAt - infoAt)}ms (${Math.round(bytes.byteLength / 1024)} KB), decode ${Math.round(decodeAt - fetchAt)}ms`;
+			// trace.msg pops a toast in the client: only for an explicit recompute, automatic computes just log
+			if (announce) trace.msg.log(summary);
+			else trace.log(summary);
+		} catch (err) {
+			errSignal(err);
+		}
+	})();
+	pendingPeaks.set(id, job);
 	try {
-		const started = performance.now();
-		const info = await getPlaybackInfo(item.id, "LOW");
-		if (info === undefined || !settings.enabled) return;
-		const infoAt = performance.now();
-		const bytes = await fetchTrackBytes(info);
-		// Toggled off while the read was in flight: stop before decoding and writing storage
-		if (!settings.enabled) return;
-		const fetchAt = performance.now();
-		const audio = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-		const peaks = await peaksFromAudio(audio, PEAKS_N);
-		if (!settings.enabled) return;
-		const decodeAt = performance.now();
-		// The user may have skipped on while this was decoding: still cache, but only this
-		// track's own shape, never paint another track's
-		storePeaks(id, peaks);
-		const summary = `peaks ${id}: info ${Math.round(infoAt - started)}ms, audio ${Math.round(fetchAt - infoAt)}ms (${Math.round(bytes.byteLength / 1024)} KB), decode ${Math.round(decodeAt - fetchAt)}ms`;
-		// trace.msg pops a toast in the client: only for an explicit recompute, automatic computes just log
-		if (announce) trace.msg.log(summary);
-		else trace.log(summary);
-	} catch (err) {
-		errSignal(err);
+		await job;
 	} finally {
 		pendingPeaks.delete(id);
 	}
+	return peaksStore.tracks[id] !== undefined;
+}
+
+export interface PeaksProgress {
+	/** Tracks finished so far (computed or skipped). */
+	processed: number;
+	total: number;
+}
+
+export interface PeaksRegenerateResult {
+	processed: number;
+	failed: number;
+	cancelled: boolean;
+}
+
+/**
+ * Drop and recompute the cached waveform of every given track, one at a time. Stops between
+ * tracks when `signal` aborts or the Show waveform setting goes off.
+ */
+async function regenerateMarkedPeaks(
+	ids: string[],
+	options: { signal: AbortSignal; onProgress: (progress: PeaksProgress) => void },
+): Promise<PeaksRegenerateResult> {
+	const { signal, onProgress } = options;
+	let processed = 0;
+	let failed = 0;
+	let cancelled = false;
+	onProgress({ processed, total: ids.length });
+	for (const id of ids) {
+		if (signal.aborted || !settings.enabled) {
+			cancelled = true;
+			break;
+		}
+		dropCachedPeaks(id);
+		columnsMemo = undefined;
+		requestDraw();
+		try {
+			const item = await MediaItem.fromId(id);
+			if (item === undefined) failed++;
+			else if (!(await ensurePeaks(item))) {
+				if (signal.aborted || !settings.enabled) {
+					cancelled = true;
+					break;
+				}
+				failed++;
+			}
+		} catch (err) {
+			trace.warn.withContext("regenerate")(err);
+			failed++;
+		}
+		processed++;
+		onProgress({ processed, total: ids.length });
+	}
+	return { processed, failed, cancelled };
 }
 
 // #endregion
@@ -1301,7 +1357,7 @@ function recomputePeaks(): boolean {
 	if (currentItem === undefined || !settings.enabled) return false;
 	const id = String(currentItem.id);
 	// A compute already in flight stores fresh peaks when it finishes, so don't start a second fetch
-	if (peaksStore.tracks[id] !== undefined) delete peaksStore.tracks[id];
+	dropCachedPeaks(id);
 	columnsMemo = undefined;
 	requestDraw();
 	void ensurePeaks(currentItem, true);
@@ -1466,6 +1522,7 @@ initMarkedTracksPage(unloads, {
 	onSetLabel: setTrackMarkerLabel,
 	onSetCueLabel: setTrackCueLabel,
 	onPromote: promoteTrackMarkers,
+	onRegeneratePeaks: regenerateMarkedPeaks,
 });
 
 // #endregion

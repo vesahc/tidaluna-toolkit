@@ -23,6 +23,8 @@ import { ExportDialog } from "./ExportDialog";
 import { mergeCueSet, parseExportSet, rowsForExport } from "./exportSet";
 import { fetchTrackGenresV2 } from "./genres";
 import { marksStore, metaStore, notifyMarksChanged, subscribeMarks, viewsStore } from "./marksStore";
+import type { PeakCacheScope, PeakCacheStats } from "./peakCache";
+import { clearCachedPeaks, peakStats } from "./peaksStore";
 import { settings } from "./settingsStore";
 import { notifySettingsChanged } from "./runtime";
 import { PlaylistDialog } from "./PlaylistDialog";
@@ -41,6 +43,14 @@ export interface MarkedTracksProps {
 	onSetCueLabel: (id: string, slot: number, label: string | undefined) => void;
 	/** Turn a track's markers into hot cues, earliest first, filling the lowest free slots. */
 	onPromote: (id: string) => void;
+	/**
+	 * Drop and recompute cached waveforms for the given tracks, one at a time. `signal` stops
+	 * between tracks; `onProgress` reports finished/total.
+	 */
+	onRegeneratePeaks: (
+		ids: string[],
+		options: { signal: AbortSignal; onProgress: (progress: { processed: number; total: number }) => void },
+	) => Promise<{ processed: number; failed: number; cancelled: boolean }>;
 }
 
 const mono = "JetBrains Mono, ui-monospace, monospace";
@@ -351,7 +361,7 @@ function datesLine(row: MarkedTrackRow): string {
 const TAG_POOL_ID = "waveform-seekbar-tag-pool";
 const MARKER_LABEL_POOL_ID = "waveform-seekbar-marker-label-pool-marked";
 
-export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onSetTags, onSetLabel, onSetCueLabel, onPromote }) => {
+export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onSetTags, onSetLabel, onSetCueLabel, onPromote, onRegeneratePeaks }) => {
 	const [, setTick] = React.useState(0);
 	const [query, setQuery] = React.useState("");
 	const [sort, setSort] = React.useState<MarkedSort>("title");
@@ -373,7 +383,17 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 	const backupInputRef = React.useRef<HTMLInputElement | null>(null);
 	const [dataMenuOpen, setDataMenuOpen] = React.useState(false);
 	const dataMenuRef = React.useRef<HTMLDivElement | null>(null);
+	const [peakDialogOpen, setPeakDialogOpen] = React.useState(false);
+	const [cacheStatus, setCacheStatus] = React.useState<{ text: string; error?: boolean } | undefined>(undefined);
+	const [regen, setRegen] = React.useState<{ processed: number; total: number } | undefined>(undefined);
+	const regenController = React.useRef<AbortController | undefined>(undefined);
 	React.useEffect(() => subscribeMarks(() => setTick((tick) => tick + 1)), []);
+	React.useEffect(
+		() => () => {
+			regenController.current?.abort();
+		},
+		[],
+	);
 	React.useEffect(() => {
 		if (!dataMenuOpen) return;
 		const onDown = (event: PointerEvent) => {
@@ -484,6 +504,47 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 		}
 		notifyMarksChanged();
 	};
+
+	const clearPeaks = (scope: PeakCacheScope) => {
+		const removed = clearCachedPeaks(scope);
+		setPeakDialogOpen(false);
+		setCacheStatus({ text: removed === 0 ? "No cached waveforms to clear." : `Cleared ${removed} cached waveform${removed === 1 ? "" : "s"}.` });
+	};
+
+	const regeneratePeaks = async () => {
+		if (regen !== undefined) return;
+		if (!settings.enabled) {
+			setCacheStatus({ text: 'Turn on "Show waveform" in the plugin settings to regenerate waveforms.', error: true });
+			return;
+		}
+		const ids = allRows.map((row) => row.id);
+		if (ids.length === 0) return;
+		const controller = new AbortController();
+		regenController.current = controller;
+		setDataMenuOpen(false);
+		setCacheStatus(undefined);
+		setRegen({ processed: 0, total: ids.length });
+		try {
+			const result = await onRegeneratePeaks(ids, {
+				signal: controller.signal,
+				onProgress: (progress) => setRegen(progress),
+			});
+			const failed = result.failed > 0 ? `, ${result.failed} skipped or failed` : "";
+			setCacheStatus({
+				text: result.cancelled
+					? `Stopped after ${result.processed} of ${ids.length} waveform${ids.length === 1 ? "" : "s"}${failed}.`
+					: `Recomputed ${result.processed - result.failed} waveform${result.processed - result.failed === 1 ? "" : "s"}${failed}.`,
+				error: result.failed > 0 && result.processed === result.failed,
+			});
+		} catch (err) {
+			setCacheStatus({ text: err instanceof Error && err.message !== "" ? err.message : "Waveform regeneration failed.", error: true });
+		} finally {
+			regenController.current = undefined;
+			setRegen(undefined);
+		}
+	};
+
+	const cancelRegen = () => regenController.current?.abort();
 
 	const applyView = (view: SavedView) => {
 		setQuery(view.query);
@@ -660,7 +721,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 			</div>
 			<div style={styles.actionBar} data-marked-actions>
 				<div ref={dataMenuRef} style={{ position: "relative" }}>
-					<button type="button" style={styles.action} aria-haspopup="menu" aria-expanded={dataMenuOpen} title="Export, import and backup" onClick={() => setDataMenuOpen((open) => !open)}>
+					<button type="button" style={styles.action} aria-haspopup="menu" aria-expanded={dataMenuOpen} title="Export, import, backup and waveform cache maintenance" onClick={() => setDataMenuOpen((open) => !open)}>
 						Data ▾
 					</button>
 					{dataMenuOpen && (
@@ -680,6 +741,13 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 							</button>
 							<button type="button" role="menuitem" style={styles.menuItem} title="Restore a backup: replaces local entries for its tracks, merges views by id and re-applies settings" onClick={() => { setDataMenuOpen(false); backupInputRef.current?.click(); }}>
 								Restore backup…
+							</button>
+							<div style={styles.actionMenuSep} />
+							<button type="button" role="menuitem" style={styles.menuItem} title="Clear cached waveforms for unmarked tracks or everything (marked tracks are counted separately)" onClick={() => { setDataMenuOpen(false); setPeakDialogOpen(true); }}>
+								Clear waveform cache…
+							</button>
+							<button type="button" role="menuitem" style={{ ...styles.menuItem, opacity: allRows.length === 0 || regen !== undefined ? 0.45 : 1 }} disabled={allRows.length === 0 || regen !== undefined} title={`Drop and recompute cached waveforms for all ${allRows.length} marked track${allRows.length === 1 ? "" : "s"}, one at a time`} onClick={() => void regeneratePeaks()}>
+								Regenerate marked waveforms
 							</button>
 						</div>
 					)}
@@ -702,6 +770,21 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 			{backupStatus !== undefined && (
 				<div style={{ fontSize: 12, color: backupStatus.error ? "#ff8a8a" : "#8be28b" }} role="status">
 					{backupStatus.text}
+				</div>
+			)}
+			{regen !== undefined && (
+				<div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }} role="status" data-marked-regen>
+					<span>
+						Regenerating waveforms: {regen.processed} / {regen.total}
+					</span>
+					<button type="button" style={styles.barButton} onClick={cancelRegen} title="Stop after the current track">
+						Cancel
+					</button>
+				</div>
+			)}
+			{cacheStatus !== undefined && (
+				<div style={{ fontSize: 12, color: cacheStatus.error ? "#ff8a8a" : "#8be28b" }} role="status">
+					{cacheStatus.text}
 				</div>
 			)}
 			<div style={styles.viewsBar} data-marked-views>
@@ -1015,6 +1098,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 					onConfirm={() => removeTracks(removeIds)}
 				/>
 			)}
+			{peakDialogOpen && <ClearPeaksDialog counts={peakStats()} onCancel={() => setPeakDialogOpen(false)} onClear={clearPeaks} />}
 			{playlistIds !== undefined && <PlaylistDialog ids={playlistIds} onClose={() => setPlaylistIds(undefined)} />}
 			{exportRows !== undefined && <ExportDialog rows={exportRows} onClose={() => setExportRows(undefined)} />}
 		</div>
@@ -1311,6 +1395,72 @@ const RemoveTracksDialog: React.FC<{ titles: string[]; onCancel: () => void; onC
 					<button type="button" autoFocus style={{ ...styles.barButton, borderColor: "#ff8a8a", color: "#ff8a8a", fontWeight: 600 }} onClick={onConfirm}>
 						Remove {count} track{count === 1 ? "" : "s"}
 					</button>
+				</div>
+			</div>
+		</div>
+	);
+};
+
+/** Confirmation for clearing cached waveforms, with counts for unmarked vs all entries. */
+const ClearPeaksDialog: React.FC<{ counts: PeakCacheStats; onCancel: () => void; onClear: (scope: PeakCacheScope) => void }> = ({ counts, onCancel, onClear }) => {
+	React.useEffect(() => {
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key === "Escape") {
+				event.stopPropagation();
+				onCancel();
+			}
+		};
+		window.addEventListener("keydown", onKey, true);
+		return () => window.removeEventListener("keydown", onKey, true);
+	}, [onCancel]);
+	const clearButton = (scope: PeakCacheScope, label: string, count: number, danger = false): React.ReactElement => (
+		<button
+			type="button"
+			style={{ ...styles.barButton, ...(danger ? { borderColor: "#ff8a8a", color: "#ff8a8a" } : {}), opacity: count === 0 ? 0.45 : 1 }}
+			disabled={count === 0}
+			onClick={() => onClear(scope)}
+		>
+			{label} ({count})
+		</button>
+	);
+	return (
+		<div
+			style={{ position: "fixed", inset: 0, zIndex: 2147483003, background: "rgba(0, 0, 0, 0.5)", display: "flex", alignItems: "flex-start", justifyContent: "center", paddingTop: "12vh" }}
+			onPointerDown={(event) => {
+				if (event.target === event.currentTarget) onCancel();
+			}}
+		>
+			<div
+				role="alertdialog"
+				aria-modal="true"
+				aria-label="Clear waveform cache"
+				style={{
+					width: "min(440px, calc(100vw - 32px))",
+					display: "flex",
+					flexDirection: "column",
+					gap: 10,
+					padding: 16,
+					borderRadius: 10,
+					border: `1px solid ${border}`,
+					background: "var(--wave-color-solid-base-bright, #18181b)",
+					color: "inherit",
+					boxShadow: "0 18px 48px rgba(0, 0, 0, 0.5)",
+					fontSize: 14,
+				}}
+			>
+				<h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
+					Clear cached waveforms?
+				</h3>
+				<div style={{ fontSize: 12, opacity: 0.75 }}>
+					{counts.total} waveform{counts.total === 1 ? "" : "s"} cached: {counts.unmarked} unmarked, {counts.marked} marked. Cached shapes are derived data and are fetched and decoded again the next time a track plays;
+					marks, labels, tags, views and TIDAL playlists are untouched. Marked tracks are never evicted automatically.
+				</div>
+				<div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
+					<button type="button" autoFocus style={styles.barButton} onClick={onCancel}>
+						Cancel
+					</button>
+					{clearButton("unmarked", "Clear unmarked", counts.unmarked)}
+					{clearButton("all", "Clear all", counts.total, true)}
 				</div>
 			</div>
 		</div>
