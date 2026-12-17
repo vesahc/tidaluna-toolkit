@@ -12,6 +12,7 @@ import {
 	moveMarker,
 	nearestMark,
 	nearestMarkerIndex,
+	collectMarkerLabels,
 	nextCheckpoint,
 	normalizeMarks,
 	normalizeTags,
@@ -894,6 +895,9 @@ function draggedGlyphs(): MarkerGlyph[] {
 /** Open label editor for M markers (hot cues have no labels): a small input over the rail. */
 let labelEditor: HTMLInputElement | undefined;
 let labelEditorMarker: number | undefined;
+/** Shared datalist of existing marker labels, so renaming reuses earlier spellings. */
+let labelPool: HTMLDataListElement | undefined;
+const LABEL_POOL_ID = "waveform-seekbar-marker-label-pool";
 
 /** Close the label editor; `commit` saves the typed label, otherwise it is discarded. */
 function closeLabelEditor(commit: boolean) {
@@ -902,6 +906,8 @@ function closeLabelEditor(commit: boolean) {
 	const id = trackId;
 	labelEditor = undefined;
 	labelEditorMarker = undefined;
+	labelPool?.remove();
+	labelPool = undefined;
 	if (input === undefined) return;
 	const value = input.value;
 	input.remove();
@@ -949,6 +955,17 @@ function openLabelEditor(glyph: MarkerGlyph) {
 	document.body.appendChild(input);
 	labelEditor = input;
 	labelEditorMarker = glyph.markerIndex;
+	// Suggest labels already used on other markers (autocomplete while typing)
+	const pool = document.createElement("datalist");
+	pool.id = LABEL_POOL_ID;
+	for (const label of collectMarkerLabels(marksStore.tracks)) {
+		const option = document.createElement("option");
+		option.value = label;
+		pool.appendChild(option);
+	}
+	document.body.appendChild(pool);
+	labelPool = pool;
+	input.setAttribute("list", LABEL_POOL_ID);
 	input.focus();
 	input.select();
 	let finished = false;
