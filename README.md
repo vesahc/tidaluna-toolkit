@@ -70,6 +70,18 @@ and **hot cues** per track.
   `Playlist from view…` to take every track currently shown, or right-click a row →
   `Add to playlist…`. The dialog creates a new unlisted playlist with those tracks in list
   order or appends them to one of your existing playlists.
+- **Linked playlist** — `Linked playlist…` on the action bar (after `Playlist from view…`)
+  keeps a TIDAL playlist in sync with all marked tracks, or with the saved view that is
+  active when you open the dialog. Creating one defaults the name to `Marked Tracks` (or the
+  view's name) and reuses an existing playlist with that name instead of duplicating it.
+  Any track that gets a marker, hot cue or loop is added; the playlist is read fresh before
+  every add so tracks already in it are skipped (linking an old playlist never re-adds or
+  removes tracks unless you turn on the removal switch). Options per link: remove tracks
+  from the playlist when they leave the scope (off for existing playlists, on for playlists
+  the link creates) and add new tracks to the top instead of the end. Rows show a badge with
+  each linked playlist that contains them, the status line reports added/removed tracks and
+  any that TIDAL rejected (unavailable), and `Unlink` stops syncing while leaving the
+  playlist untouched. Deleting a view unlinks its playlist.
 - **Export cue sets** — `Export view…` (every track currently shown), `Export all…` (every
   marked track on this machine, in the current sort order, ignoring filter and saved view),
   `Export selection…` (ticked rows) or right-click a row → `Export cue set…` opens a dialog

@@ -22,9 +22,12 @@ import { applyBackup, backupFileName, buildBackup, exportBackupJson, parseBackup
 import { ExportDialog } from "./ExportDialog";
 import { mergeCueSet, parseExportSet, rowsForExport } from "./exportSet";
 import { fetchTrackGenresV2 } from "./genres";
+import { LinkedPlaylistDialog } from "./LinkedPlaylistDialog";
+import { getLinks, getLinkedStatus, linkedMembership, scheduleLinkedSync, subscribeLinkedPlaylists, unlinkPlaylist } from "./linkedPlaylists";
 import { marksStore, metaStore, notifyMarksChanged, subscribeMarks, viewsStore } from "./marksStore";
 import type { PeakCacheScope, PeakCacheStats } from "./peakCache";
 import { cachedPeakIds, clearCachedPeaks, missingPeakIds, peakStats } from "./peaksStore";
+import { findLink } from "./playlistLinks";
 import { settings } from "./settingsStore";
 import { notifySettingsChanged } from "./runtime";
 import { PlaylistDialog } from "./PlaylistDialog";
@@ -267,6 +270,16 @@ const styles = {
 		opacity: 0.9,
 		alignSelf: "center",
 	} as React.CSSProperties,
+	linkedBadge: {
+		display: "inline-block",
+		fontSize: 10,
+		padding: "0 5px",
+		borderRadius: 999,
+		border: `1px solid ${accent}`,
+		color: accent,
+		opacity: 0.9,
+		alignSelf: "center",
+	} as React.CSSProperties,
 	selectionBar: {
 		display: "flex",
 		alignItems: "center",
@@ -390,8 +403,14 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 	const [regenDialogOpen, setRegenDialogOpen] = React.useState(false);
 	const [cacheStatus, setCacheStatus] = React.useState<{ text: string; error?: boolean } | undefined>(undefined);
 	const [regen, setRegen] = React.useState<{ processed: number; total: number } | undefined>(undefined);
+	const [linkedDialogOpen, setLinkedDialogOpen] = React.useState(false);
 	const regenController = React.useRef<AbortController | undefined>(undefined);
 	React.useEffect(() => subscribeMarks(() => setTick((tick) => tick + 1)), []);
+	React.useEffect(() => subscribeLinkedPlaylists(() => setTick((tick) => tick + 1)), []);
+	React.useEffect(() => {
+		// Hydrate playlist membership badges when the page opens with links already configured
+		if (getLinks().length > 0) scheduleLinkedSync(400);
+	}, []);
 	React.useEffect(
 		() => () => {
 			regenController.current?.abort();
@@ -450,6 +469,9 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 	const allRows = buildMarkedRows(marksStore.tracks, metaStore.tracks);
 	const views = normalizeViews(viewsStore.views);
 	const activeViewObj = activeView === undefined ? undefined : views.find((view) => view.id === activeView);
+	const linkedPlaylist = findLink(getLinks(), activeViewObj?.id);
+	const linkedTitlesFor = (id: string): string[] => getLinks().filter((link) => linkedMembership(link.uuid)?.has(id) === true).map((link) => link.title);
+	const linkedStatus = getLinkedStatus();
 	const pinnedIds = new Set(activeViewObj?.pinned ?? []);
 	let visibleRows = filterMarkedRows(allRows, query);
 	if (pinnedIds.size > 0) {
@@ -494,6 +516,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 				metaStore.tracks[id] = { ...metaStore.tracks[id], ...meta, resolvedAt: Date.now() };
 			}
 			notifyMarksChanged();
+			scheduleLinkedSync();
 		})();
 		return () => {
 			cancelled = true;
@@ -507,6 +530,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 			metaStore.tracks[row.id] = { ...prev, resolvedAt: 0 };
 		}
 		notifyMarksChanged();
+		scheduleLinkedSync();
 	};
 
 	const clearPeaks = (scope: PeakCacheScope) => {
@@ -570,10 +594,12 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 		setNamingView(false);
 		setViewDraft("");
 		notifyMarksChanged();
+		scheduleLinkedSync();
 	};
 	const deleteView = (id: string) => {
 		viewsStore.views = removeView(views, id);
 		if (activeView === id) setActiveView(undefined);
+		if (findLink(getLinks(), id) !== undefined) unlinkPlaylist(id);
 		notifyMarksChanged();
 	};
 	const toggleSelected = (id: string) => {
@@ -597,8 +623,14 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 			const merged = mergeCueSet(marksStore.tracks, metaStore.tracks, parsed.doc);
 			const changedMarks = Object.keys(merged.marks).length > 0;
 			const changedMeta = Object.keys(merged.meta).length > 0;
-			if (changedMarks) marksStore.tracks = { ...marksStore.tracks, ...merged.marks };
-			if (changedMeta) metaStore.tracks = { ...metaStore.tracks, ...merged.meta };
+			if (changedMarks) {
+				marksStore.tracks = { ...marksStore.tracks, ...merged.marks };
+				scheduleLinkedSync();
+			}
+			if (changedMeta) {
+				metaStore.tracks = { ...metaStore.tracks, ...merged.meta };
+				scheduleLinkedSync();
+			}
 			if (changedMarks || changedMeta) notifyMarksChanged();
 			const parts = [`${merged.added} new`, `${merged.updated} updated`];
 			if (merged.unchanged > 0) parts.push(`${merged.unchanged} unchanged`);
@@ -633,6 +665,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 		if (viewsChanged) viewsStore.views = viewsNext;
 		setSelected(new Set());
 		setRemoveIds(undefined);
+		scheduleLinkedSync();
 		notifyMarksChanged();
 		setNotice(`Removed ${drop.size} track${drop.size === 1 ? "" : "s"} from the marked tracks list.`);
 	};
@@ -666,6 +699,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 			marksStore.tracks = { ...marksStore.tracks, ...upd.marks };
 			metaStore.tracks = { ...metaStore.tracks, ...upd.meta };
 			viewsStore.views = upd.views;
+			scheduleLinkedSync();
 			if (upd.settings !== undefined) {
 				Object.assign(settings, upd.settings);
 				notifySettingsChanged();
@@ -768,6 +802,19 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 				<button type="button" style={{ ...styles.action, opacity: rows.length === 0 ? 0.45 : 1 }} disabled={rows.length === 0} title={`Create a TIDAL playlist from the ${rows.length} track${rows.length === 1 ? "" : "s"} currently shown`} onClick={() => setPlaylistIds(rows.map((row) => row.id))}>
 					Playlist from view…
 				</button>
+				<button
+					type="button"
+					style={styles.action}
+					data-linked-playlist-button
+					title={
+						linkedPlaylist !== undefined
+							? `Linked to TIDAL playlist “${linkedPlaylist.title}” for ${activeViewObj !== undefined ? `view “${activeViewObj.name}”` : "all marked tracks"} — click to change or unlink`
+							: `Keep a TIDAL playlist in sync with ${activeViewObj !== undefined ? `view “${activeViewObj.name}”` : "all marked tracks"} (markers, hot cues and loops)`
+					}
+					onClick={() => setLinkedDialogOpen(true)}
+				>
+					{linkedPlaylist !== undefined ? `Linked playlist: ${linkedPlaylist.title}…` : "Linked playlist…"}
+				</button>
 				<span style={{ flex: "1 1 auto" }} />
 				<button type="button" style={{ ...styles.action, opacity: pendingMeta ? 0.45 : 1 }} disabled={pendingMeta} title="Re-read key, BPM, genre and dates from TIDAL for every marked track" onClick={refreshMetadata}>
 					{pendingMeta ? "Refreshing metadata…" : "Refresh metadata"}
@@ -781,6 +828,11 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 			{backupStatus !== undefined && (
 				<div style={{ fontSize: 12, color: backupStatus.error ? "#ff8a8a" : "#8be28b" }} role="status">
 					{backupStatus.text}
+				</div>
+			)}
+			{linkedStatus !== undefined && (
+				<div style={{ fontSize: 12, color: linkedStatus.error ? "#ff8a8a" : "#8be28b" }} role="status" data-linked-status>
+					{linkedStatus.text}
 				</div>
 			)}
 			{regen !== undefined && (
@@ -911,6 +963,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 							row={row}
 							selected={selected.has(row.id)}
 							pinned={pinnedIds.has(row.id)}
+							linkedTitles={linkedTitlesFor(row.id)}
 							onToggleSelect={() => toggleSelected(row.id)}
 							onPlay={onPlay}
 							onSetTags={onSetTags}
@@ -1015,6 +1068,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 											onClick={() => {
 												viewsStore.views = pinTrack(views, view.id, menu.row.id, !pinned);
 												notifyMarksChanged();
+												scheduleLinkedSync();
 												setMenu(undefined);
 											}}
 										>
@@ -1121,6 +1175,14 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 					onRegenerate={(scope) => void regeneratePeaks(scope)}
 				/>
 			)}
+			{linkedDialogOpen && (
+				<LinkedPlaylistDialog
+					viewId={activeViewObj?.id}
+					viewName={activeViewObj?.name}
+					onClose={() => setLinkedDialogOpen(false)}
+					onChanged={() => setTick((tick) => tick + 1)}
+				/>
+			)}
 			{playlistIds !== undefined && <PlaylistDialog ids={playlistIds} onClose={() => setPlaylistIds(undefined)} />}
 			{exportRows !== undefined && <ExportDialog rows={exportRows} onClose={() => setExportRows(undefined)} />}
 		</div>
@@ -1131,6 +1193,7 @@ interface MarkedTrackItemProps {
 	row: MarkedTrackRow;
 	selected: boolean;
 	pinned: boolean;
+	linkedTitles: string[];
 	onToggleSelect: () => void;
 	onPlay: MarkedTracksProps["onPlay"];
 	onSetTags: MarkedTracksProps["onSetTags"];
@@ -1139,7 +1202,7 @@ interface MarkedTrackItemProps {
 	onContextMenu: (event: React.MouseEvent) => void;
 }
 
-const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, pinned, onToggleSelect, onPlay, onSetTags, onSetLabel, onSetCueLabel, onContextMenu }) => {
+const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, pinned, linkedTitles, onToggleSelect, onPlay, onSetTags, onSetLabel, onSetCueLabel, onContextMenu }) => {
 	const [editingTags, setEditingTags] = React.useState(false);
 	const [tagInput, setTagInput] = React.useState("");
 	const headline = headlineParts(row);
@@ -1174,6 +1237,11 @@ const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, pinned
 								pinned
 							</span>
 						)}
+						{linkedTitles.map((title) => (
+							<span key={title} style={styles.linkedBadge} title={`In the linked TIDAL playlist “${title}”`}>
+								{title}
+							</span>
+						))}
 					</div>
 					{dates !== "" && <span style={styles.meta}>{dates}</span>}
 					<div style={styles.tags}>

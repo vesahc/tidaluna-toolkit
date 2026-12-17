@@ -31,6 +31,7 @@ import {
 import { peaksFromAudio } from "./decode";
 import { fetchTrackGenresV2 } from "./genres";
 import { resolveDigitChord } from "./keys";
+import { scheduleLinkedSync } from "./linkedPlaylists";
 import { marksStore, metaStore, notifyMarksChanged } from "./marksStore";
 import { initMarkedTracksPage, setMarkedTracksPageVisible } from "./markedTracksPage";
 import { LABEL_BAND, MARKER_HIT_PX, RAIL_HEIGHT, columnCount, fractionAtX, markIndexAtX, paintRail, type MarkerGlyph, type RailColors } from "./paint";
@@ -233,6 +234,7 @@ async function enrichMeta(id: string, item: MediaItem | undefined) {
 		const cur = metaStore.tracks[id] ?? {};
 		if (cur.resolvedAt === undefined) metaStore.tracks[id] = { ...cur, resolvedAt: Date.now() };
 		notifyMarksChanged();
+		scheduleLinkedSync();
 	}
 }
 
@@ -251,6 +253,7 @@ function saveMarks(id: string, next: TrackMarks, pushUndo = true) {
 	metaStore.tracks[id] = { ...prev, ...patch };
 	if (id === trackId && settings.showMarkedTracks !== false) void enrichMeta(id, currentItem);
 	notifyMarksChanged();
+	scheduleLinkedSync();
 	requestDraw();
 }
 
@@ -283,6 +286,7 @@ function setTrackTags(id: string, tags: string[]): void {
 	const now = Date.now();
 	metaStore.tracks[id] = { ...prev, tags: clean, updatedAt: now, ...(prev.addedAt === undefined ? { addedAt: now } : {}) };
 	notifyMarksChanged();
+	scheduleLinkedSync();
 }
 
 /** Rename a hot cue's label from the Marked tracks page; goes through saveMarks so undo covers it. */
@@ -304,6 +308,7 @@ function undoMarks(): boolean {
 	if (entry === undefined) return false;
 	marksStore.tracks[entry.trackId] = entry.marks;
 	notifyMarksChanged();
+	scheduleLinkedSync();
 	requestDraw();
 	return true;
 }
@@ -1584,6 +1589,9 @@ const offSettings = onSettingsChanged(() => {
 unloads.add(offSettings);
 startLoop();
 unloads.add(() => stopLoop());
+
+// Catch up linked playlists with edits made while the plugin wasn't running
+scheduleLinkedSync(2000);
 
 trace.msg.log("Waveform seekbar loaded");
 
