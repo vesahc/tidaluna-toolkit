@@ -14,7 +14,9 @@ and **hot cues** per track.
   per track ID, so second plays are instant. Falls back to a hairline when a track has no
   waveform (video, decode failure). TIDAL's track line and fill are hidden while the rail
   shows, the playback controls row is lifted just enough to clear the rail, and everything
-  is restored when the plugin unloads.
+  is restored when the plugin unloads. In the compact / now-playing view the rail sits
+  between the track title row (and its heart button) and the playback buttons, nudging the
+  playback row down a few pixels when **Lift playback controls** is on.
 - **Hot cues** — ten per track, one per number key. Setting a cue never overwrites an
   occupied slot: clear it first (`Cmd`/`Ctrl`+`Shift`+digit) to move it. Hot cues can carry a
   label too (double-click the cue's notch on the rail, or edit it on the Marked tracks page);

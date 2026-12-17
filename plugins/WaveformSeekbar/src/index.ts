@@ -619,7 +619,9 @@ interface ShiftState {
 	suffix: string;
 }
 let controlsShift: ShiftState | undefined;
-function applyShift(state: ShiftState | undefined, el: HTMLElement, extra: number): ShiftState {
+/** Separate shift for the compact (now-playing) layout, which moves its playback row down. */
+let compactShift: ShiftState | undefined;
+function applyShift(state: ShiftState | undefined, el: HTMLElement, extra: number, down = false): ShiftState {
 	if (state !== undefined && state.el !== el) restoreShift(state);
 	if (state === undefined || state.el !== el) state = { el, shift: 0, suffix: "" };
 	const next = Math.max(0, Math.round(state.shift + extra));
@@ -627,7 +629,7 @@ function applyShift(state: ShiftState | undefined, el: HTMLElement, extra: numbe
 	const current = el.style.transform;
 	let external = current;
 	if (state.suffix !== "" && current.endsWith(state.suffix)) external = current.slice(0, -state.suffix.length).trim();
-	state.suffix = next === 0 ? "" : `translateY(${-next}px)`;
+	state.suffix = next === 0 ? "" : `translateY(${down ? next : -next}px)`;
 	state.shift = next;
 	el.style.transform = [external, state.suffix].filter((part) => part !== "").join(" ");
 	return state;
@@ -674,6 +676,7 @@ function ensureRail(): HTMLCanvasElement {
 		canvas.remove();
 		restoreStock();
 		controlsShift = restoreShift(controlsShift);
+		compactShift = restoreShift(compactShift);
 	});
 	rail = canvas;
 	return canvas;
@@ -698,6 +701,7 @@ function layoutRail(): boolean {
 		if (rail !== undefined) rail.style.display = "none";
 		restoreStock();
 		controlsShift = restoreShift(controlsShift);
+		compactShift = restoreShift(compactShift);
 		return false;
 	}
 	hideStock(rect.els);
@@ -709,9 +713,40 @@ function layoutRail(): boolean {
 	waveLeft = 0;
 	waveWidth = rect.width;
 
-	const row = seekbarRow(footer, bar);
+	// The compact / now-playing view renders its player outside #footerPlayer (which stays empty
+	// at 0x0), with its own meta row, progress bar and playback row inside a compactControls box.
+	// There the rail goes in the gap between the title row and the playback buttons.
+	const compact = !footer.contains(bar);
+	const row = compact ? undefined : seekbarRow(footer, bar);
 	const section = row?.parentElement ?? null;
-	if (row !== undefined && section !== null && section !== footer) {
+	if (compact) {
+		controlsShift = restoreShift(controlsShift);
+		const controls = bar.closest('[class*="compactControls"]') as HTMLElement | null;
+		const container = controls ?? (bar.parentElement?.parentElement ?? footer);
+		const containerRect = container.getBoundingClientRect();
+		const meta = controls?.querySelector('[class*="compactTrackMeta"]') as HTMLElement | null;
+		const playback = controls?.querySelector('[class*="compactPlaybackControls"]') as HTMLElement | null;
+		let gapTop = meta !== null ? meta.getBoundingClientRect().bottom + 2 : rect.top - 8;
+		let gapBottom = playback !== null ? playback.getBoundingClientRect().top - 2 : containerRect.bottom - 2;
+		if (settings.liftControls && playback !== null) {
+			const deficit = totalHeight - (gapBottom - gapTop);
+			if (deficit > 0) {
+				const pr = playback.getBoundingClientRect();
+				const room = Math.max(0, Math.floor(containerRect.bottom - pr.bottom));
+				compactShift = applyShift(compactShift, playback, Math.min(Math.ceil(deficit), room), true);
+				gapBottom = playback.getBoundingClientRect().top - 2;
+			}
+		}
+		canvasLeft = rect.left;
+		canvasWidth = rect.width;
+		waveLeft = 0;
+		waveWidth = rect.width;
+		const gap = Math.max(1, gapBottom - gapTop);
+		canvasTop = gapTop + Math.max(0, (gap - totalHeight) / 2);
+		if (canvasTop + totalHeight > containerRect.bottom - 2) canvasTop = containerRect.bottom - 2 - totalHeight;
+		if (canvasTop < containerRect.top + 2) canvasTop = containerRect.top + 2;
+	} else if (row !== undefined && section !== null && section !== footer) {
+		compactShift = restoreShift(compactShift);
 		const times: HTMLElement[] = [];
 		hideNonTimes(row, bar, times);
 		const footerRect = footer.getBoundingClientRect();
@@ -759,6 +794,7 @@ function layoutRail(): boolean {
 		if (canvasTop < footerRect.top + 2) canvasTop = footerRect.top + 2;
 	} else {
 		// Fallback: above the bar
+		compactShift = restoreShift(compactShift);
 		waveWidth = rect.width;
 	}
 
