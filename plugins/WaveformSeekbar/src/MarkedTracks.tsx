@@ -32,6 +32,8 @@ export interface MarkedTracksProps {
 	onClear: (id: string, what: "markers" | "cues" | "all") => void;
 	/** Replace a track's manual tags. */
 	onSetTags: (id: string, tags: string[]) => void;
+	/** Rename a marker's label (undefined or empty clears it); markerIndex is the marker's position in time order. */
+	onSetLabel: (id: string, markerIndex: number, label: string | undefined) => void;
 }
 
 const mono = "JetBrains Mono, ui-monospace, monospace";
@@ -151,6 +153,39 @@ const styles = {
 		cursor: "pointer",
 		whiteSpace: "nowrap",
 	} as React.CSSProperties,
+	markerChip: {
+		display: "inline-flex",
+		alignItems: "center",
+		borderRadius: 999,
+		border: `1px solid ${accent}`,
+		overflow: "hidden",
+		fontFamily: mono,
+		fontSize: 11,
+		maxWidth: "100%",
+	} as React.CSSProperties,
+	markerChipJump: {
+		background: "none",
+		border: "none",
+		padding: "2px 6px",
+		color: "inherit",
+		font: "inherit",
+		cursor: "pointer",
+		whiteSpace: "nowrap",
+	} as React.CSSProperties,
+	markerChipLabel: {
+		background: "none",
+		border: "none",
+		borderLeft: `1px solid ${border}`,
+		padding: "2px 7px",
+		color: "inherit",
+		font: "inherit",
+		cursor: "pointer",
+		whiteSpace: "nowrap",
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		maxWidth: 140,
+	} as React.CSSProperties,
+	chipLabelInput: { ...controlStyle, fontFamily: mono, fontSize: 11, padding: "1px 7px", width: 130, borderRadius: 999 } as React.CSSProperties,
 	duration: { fontFamily: mono, fontSize: 12, opacity: 0.6, minWidth: 40, textAlign: "right", flex: "0 0 auto" } as React.CSSProperties,
 	empty: { opacity: 0.7, padding: "16px 4px" } as React.CSSProperties,
 	check: { margin: "3px 0 0", accentColor: accent, cursor: "pointer", flex: "0 0 auto" } as React.CSSProperties,
@@ -307,8 +342,9 @@ function datesLine(row: MarkedTrackRow): string {
 }
 
 const TAG_POOL_ID = "waveform-seekbar-tag-pool";
+const MARKER_LABEL_POOL_ID = "waveform-seekbar-marker-label-pool-marked";
 
-export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onSetTags }) => {
+export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onSetTags, onSetLabel }) => {
 	const [, setTick] = React.useState(0);
 	const [query, setQuery] = React.useState("");
 	const [sort, setSort] = React.useState<MarkedSort>("title");
@@ -375,6 +411,9 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 		.join("\n");
 	const pendingMeta = missing !== "";
 	const tagPool = Array.from(new Set(allRows.flatMap((row) => row.tags))).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+	const labelPool = Array.from(new Set(allRows.flatMap((row) => row.chips.flatMap((chip) => (chip.kind === "marker" && chip.label !== undefined && chip.label !== "" ? [chip.label] : []))))).sort((a, b) =>
+		a.localeCompare(b, undefined, { sensitivity: "base" }),
+	);
 	React.useEffect(() => {
 		if (missing === "") return;
 		const ids = missing.split("\n");
@@ -628,6 +667,11 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 					<option key={tag} value={tag} />
 				))}
 			</datalist>
+			<datalist id={MARKER_LABEL_POOL_ID}>
+				{labelPool.map((label) => (
+					<option key={label} value={label} />
+				))}
+			</datalist>
 			{rows.length === 0 ? (
 				<div style={styles.empty}>
 					{allRows.length === 0
@@ -645,6 +689,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 							onToggleSelect={() => toggleSelected(row.id)}
 							onPlay={onPlay}
 							onSetTags={onSetTags}
+							onSetLabel={onSetLabel}
 							onContextMenu={(event) => {
 								event.preventDefault();
 								setMenu({ x: event.clientX, y: event.clientY, row });
@@ -807,10 +852,11 @@ interface MarkedTrackItemProps {
 	onToggleSelect: () => void;
 	onPlay: MarkedTracksProps["onPlay"];
 	onSetTags: MarkedTracksProps["onSetTags"];
+	onSetLabel: MarkedTracksProps["onSetLabel"];
 	onContextMenu: (event: React.MouseEvent) => void;
 }
 
-const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, pinned, onToggleSelect, onPlay, onSetTags, onContextMenu }) => {
+const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, pinned, onToggleSelect, onPlay, onSetTags, onSetLabel, onContextMenu }) => {
 	const [editingTags, setEditingTags] = React.useState(false);
 	const [tagInput, setTagInput] = React.useState("");
 	const headline = headlineParts(row);
@@ -924,7 +970,12 @@ const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, pinned
 				<div style={styles.chipGroups} data-marked-markers>
 					<div style={styles.chipRow}>
 						{markerChips.map((chip) => (
-							<ChipButton key={`${chip.kind}-${chip.badge}-${chip.time}`} chip={chip} onClick={() => onPlay(row.id, chip.time)} />
+							<MarkerChip
+								key={`${chip.kind}-${chip.badge}-${chip.time}`}
+								chip={chip}
+								onJump={() => onPlay(row.id, chip.time)}
+								onRename={(label) => onSetLabel(row.id, Number(chip.badge.slice(1)) - 1, label)}
+							/>
 						))}
 					</div>
 				</div>
@@ -943,3 +994,64 @@ const ChipButton: React.FC<{ chip: TrackChip; onClick: () => void }> = ({ chip, 
 		{chipText(chip)}
 	</button>
 );
+
+/**
+ * Marker chip on the Marked tracks page: one part jumps to the marker, the label part opens an
+ * inline editor (Enter/blur saves, Escape cancels, empty clears). Labels can be shared across
+ * tracks via the datalist.
+ */
+const MarkerChip: React.FC<{ chip: TrackChip; onJump: () => void; onRename: (label: string | undefined) => void }> = ({ chip, onJump, onRename }) => {
+	const [editing, setEditing] = React.useState(false);
+	const [draft, setDraft] = React.useState("");
+	const label = chip.label;
+	const commit = () => {
+		const clean = draft.trim();
+		if (clean !== (label ?? "")) onRename(clean === "" ? undefined : clean);
+		setEditing(false);
+	};
+	if (editing) {
+		return (
+			<input
+				type="text"
+				autoFocus
+				list={MARKER_LABEL_POOL_ID}
+				maxLength={32}
+				value={draft}
+				placeholder="label"
+				aria-label={`Label for marker ${chip.badge}`}
+				style={styles.chipLabelInput}
+				onChange={(event) => setDraft(event.target.value)}
+				onKeyDown={(event) => {
+					event.stopPropagation();
+					if (event.key === "Enter") {
+						event.preventDefault();
+						commit();
+					} else if (event.key === "Escape") {
+						event.preventDefault();
+						event.stopPropagation();
+						setEditing(false);
+					}
+				}}
+				onBlur={commit}
+			/>
+		);
+	}
+	return (
+		<span style={styles.markerChip}>
+			<button type="button" style={styles.markerChipJump} title={`Jump to ${chip.badge} at ${chip.timeText}`} onClick={onJump}>
+				{chip.badge} · {chip.timeText}
+			</button>
+			<button
+				type="button"
+				style={{ ...styles.markerChipLabel, opacity: label !== undefined ? 0.9 : 0.5 }}
+				title={label !== undefined ? `Label “${label}” — click to rename` : "Add a label to this marker"}
+				onClick={() => {
+					setDraft(label ?? "");
+					setEditing(true);
+				}}
+			>
+				{label !== undefined ? label : "+ label"}
+			</button>
+		</span>
+	);
+};

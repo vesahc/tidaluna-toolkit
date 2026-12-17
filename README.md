@@ -32,8 +32,11 @@ and **hot cues** per track.
   profile menu, which opens straight to it) listing every track with markers or hot cues on
   this machine: artist above track title, genre, key (Camelot + musical name, e.g. `8A · Am`)
   and BPM inline beside them, release date and date added, plus the cue/marker times as
-  chips (`1 · 0:42`, `M1 intro · 1:05`). Click a track to play it, or a chip to play and jump to
-  that mark. Sort by title, artist, recently edited, date added, date published, BPM, key,
+  chips (`1 · 0:42`, `M1 · 1:05`). Click a track to play it, or a chip to play and jump to
+  that mark. A marker chip has a label half: click it (or `+ label`) to rename the marker
+  inline right on the page (Enter/blur saves, Escape cancels, empty clears; existing labels
+  autocomplete) — no need to hit the notch on the rail; rename on the rail still works too.
+  Sort by title, artist, recently edited, date added, date published, BPM, key,
   duration or most marks, with an arrow button to flip ascending/descending. Filter with free text or tokens (`tag:drums`, `label:drop` marker labels, `genre:funk`,
   `key:8A`, `key:7A-9A` Camelot range, `compat:8A` harmonic neighbours, `bpm:85-110`, `has:cues`, `has:markers`, `has:label`, `added:2026-12`, `published:2019`).
   Right-click a row to play it, find compatible keys, pin it to a view, or clear its hot
