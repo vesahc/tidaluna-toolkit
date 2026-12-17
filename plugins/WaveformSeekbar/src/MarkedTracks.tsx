@@ -220,6 +220,7 @@ const styles = {
 	check: { margin: "3px 0 0", accentColor: accent, cursor: "pointer", flex: "0 0 auto" } as React.CSSProperties,
 	viewsBar: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" } as React.CSSProperties,
 	viewsLabel: { fontSize: 11, opacity: 0.55, textTransform: "uppercase", letterSpacing: 0.5, marginRight: 2 } as React.CSSProperties,
+	viewsSummary: { marginLeft: "auto", fontSize: 11, opacity: 0.6, whiteSpace: "nowrap", paddingLeft: 8 } as React.CSSProperties,
 	viewChip: {
 		display: "inline-flex",
 		alignItems: "center",
@@ -959,6 +960,23 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 						+ Save current view
 					</button>
 				)}
+				<span
+					style={styles.viewsSummary}
+					data-marked-summary
+					title={
+						query.trim() !== ""
+							? "Tracks currently shown by the filter"
+							: activeViewObj !== undefined
+								? `Tracks in view “${activeViewObj.name}” (filter: ${activeViewObj.query === "" ? "(none)" : activeViewObj.query}${activeViewObj.pinned !== undefined ? `, ${activeViewObj.pinned.length} pinned` : ""})`
+								: "All marked tracks on this machine"
+					}
+				>
+					{query.trim() !== ""
+						? `Filter contains ${rows.length} track${rows.length === 1 ? "" : "s"}`
+						: activeViewObj !== undefined
+							? `View contains ${rows.length} track${rows.length === 1 ? "" : "s"}`
+							: `All marked tracks: ${rows.length} track${rows.length === 1 ? "" : "s"}`}
+				</span>
 			</div>
 			{selected.size > 0 && (
 				<div style={styles.selectionBar} data-marked-selection>
