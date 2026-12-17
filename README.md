@@ -153,7 +153,7 @@ and **hot cues** per track.
 In TIDAL with TidaLuna installed: Luna Settings → Plugin Store → Install from URL, and paste
 
 ```
-https://github.com/vesahc/tidaluna-toolkit/releases/download/v0.6.0/store.json
+https://github.com/vesahc/tidaluna-toolkit/releases/download/v0.7.0/store.json
 ```
 
 or add that URL as a store. Updates arrive through the Plugin Store.
