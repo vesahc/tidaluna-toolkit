@@ -18,10 +18,13 @@ import {
 	type TrackChip,
 	type TrackMeta,
 } from "./cues";
+import { applyBackup, backupFileName, buildBackup, exportBackupJson, parseBackup } from "./backupSet";
 import { ExportDialog } from "./ExportDialog";
 import { mergeCueSet, parseExportSet, rowsForExport } from "./exportSet";
 import { fetchTrackGenresV2 } from "./genres";
 import { marksStore, metaStore, notifyMarksChanged, subscribeMarks, viewsStore } from "./marksStore";
+import { settings } from "./settingsStore";
+import { notifySettingsChanged } from "./runtime";
 import { PlaylistDialog } from "./PlaylistDialog";
 import { addView, isPinned, newViewId, normalizeViews, pinTrack, removeView, viewName, type SavedView } from "./views";
 
@@ -68,6 +71,8 @@ const styles = {
 	subtitle: { opacity: 0.65, fontSize: 12 } as React.CSSProperties,
 	controls: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", flex: "1 1 280px", justifyContent: "flex-end" } as React.CSSProperties,
 	actionBar: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } as React.CSSProperties,
+	actionMenu: { position: "absolute", top: "calc(100% + 4px)", left: 0, minWidth: 190, padding: 4, display: "flex", flexDirection: "column", gap: 2, borderRadius: 8, border: `1px solid ${border}`, background: "var(--wave-color-solid-base-bright, #18181b)", boxShadow: "0 10px 28px rgba(0, 0, 0, 0.45)", zIndex: 2147483002 } as React.CSSProperties,
+	actionMenuSep: { height: 1, background: border, margin: "3px 4px" } as React.CSSProperties,
 	action: { ...controlStyle, cursor: "pointer", padding: "5px 9px", fontSize: 12, borderRadius: 999 } as React.CSSProperties,
 	divider: { width: 1, height: 16, background: border, flex: "0 0 auto" } as React.CSSProperties,
 	sort: { ...controlStyle, flex: "0 0 auto" },
@@ -364,7 +369,26 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 	const [notice, setNotice] = React.useState<string | undefined>(undefined);
 	const [importStatus, setImportStatus] = React.useState<{ text: string; error?: boolean } | undefined>(undefined);
 	const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+	const [backupStatus, setBackupStatus] = React.useState<{ text: string; error?: boolean } | undefined>(undefined);
+	const backupInputRef = React.useRef<HTMLInputElement | null>(null);
+	const [dataMenuOpen, setDataMenuOpen] = React.useState(false);
+	const dataMenuRef = React.useRef<HTMLDivElement | null>(null);
 	React.useEffect(() => subscribeMarks(() => setTick((tick) => tick + 1)), []);
+	React.useEffect(() => {
+		if (!dataMenuOpen) return;
+		const onDown = (event: PointerEvent) => {
+			if (dataMenuRef.current !== null && event.target instanceof Node && !dataMenuRef.current.contains(event.target)) setDataMenuOpen(false);
+		};
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key === "Escape") setDataMenuOpen(false);
+		};
+		document.addEventListener("pointerdown", onDown, true);
+		window.addEventListener("keydown", onKey, true);
+		return () => {
+			document.removeEventListener("pointerdown", onDown, true);
+			window.removeEventListener("keydown", onKey, true);
+		};
+	}, [dataMenuOpen]);
 	React.useEffect(() => {
 		const update = () => {
 			const footer = document.getElementById("footerPlayer");
@@ -541,6 +565,46 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 		setNotice(`Removed ${drop.size} track${drop.size === 1 ? "" : "s"} from the marked tracks list.`);
 	};
 
+	const saveBackup = () => {
+		const doc = buildBackup({ marks: marksStore.tracks, meta: metaStore.tracks, views: viewsStore.views, settings });
+		const blob = new Blob([exportBackupJson(doc)], { type: "application/json" });
+		const url = URL.createObjectURL(blob);
+		const anchor = document.createElement("a");
+		const name = backupFileName(new Date());
+		anchor.href = url;
+		anchor.download = name;
+		anchor.style.display = "none";
+		document.body.appendChild(anchor);
+		anchor.click();
+		anchor.remove();
+		window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+		setBackupStatus({ text: `Saved ${name}: ${Object.keys(doc.data.marks).length} marked tracks, ${doc.data.views.length} views.` });
+	};
+	const onRestoreBackupFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+		const file = event.target.files?.[0];
+		event.target.value = "";
+		if (file === undefined) return;
+		try {
+			const parsed = parseBackup(await file.text());
+			if (!parsed.ok) {
+				setBackupStatus({ text: parsed.error, error: true });
+				return;
+			}
+			const upd = applyBackup(parsed.doc, { marks: marksStore.tracks, meta: metaStore.tracks, views: viewsStore.views });
+			marksStore.tracks = { ...marksStore.tracks, ...upd.marks };
+			metaStore.tracks = { ...metaStore.tracks, ...upd.meta };
+			viewsStore.views = upd.views;
+			if (upd.settings !== undefined) {
+				Object.assign(settings, upd.settings);
+				notifySettingsChanged();
+			}
+			notifyMarksChanged();
+			setBackupStatus({ text: `Restored ${file.name}: ${upd.replacedMarks} replaced, ${upd.addedMarks} added track${upd.addedMarks === 1 ? "" : "s"}, ${upd.viewsCount} view${upd.viewsCount === 1 ? "" : "s"} merged${upd.settings !== undefined ? ", settings applied" : ""}.` });
+		} catch (err) {
+			setBackupStatus({ text: err instanceof Error && err.message !== "" ? err.message : "Restore failed.", error: true });
+		}
+	};
+
 	return (
 		<div style={{ ...styles.root, paddingBottom: footerPad }} data-marked-tracks-root>
 			<div style={styles.header}>
@@ -595,63 +659,49 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 				</div>
 			</div>
 			<div style={styles.actionBar} data-marked-actions>
-				<button
-					type="button"
-					style={{ ...styles.action, opacity: rows.length === 0 ? 0.45 : 1 }}
-					disabled={rows.length === 0}
-					title={`Export the ${rows.length} track${rows.length === 1 ? "" : "s"} currently shown as JSON, M3U, chapters or Rekordbox XML`}
-					onClick={() => setExportRows(rows)}
-				>
-					Export view…
-				</button>
-				<button
-					type="button"
-					style={{ ...styles.action, opacity: allRows.length === 0 ? 0.45 : 1 }}
-					disabled={allRows.length === 0}
-					title={`Export every marked track on this machine (${allRows.length}) regardless of the filter or saved view`}
-					onClick={() => setExportRows(sortMarkedRows(allRows, sort, sortDir))}
-				>
-					Export all…
-				</button>
-				<button
-					type="button"
-					style={styles.action}
-					title="Import a cue-set JSON file exported from this plugin (replaces that track's cues/markers; fills missing metadata, adds tags)"
-					onClick={() => fileInputRef.current?.click()}
-				>
-					Import cue set…
-				</button>
-				<input
-					ref={fileInputRef}
-					type="file"
-					accept=".json,application/json"
-					style={{ display: "none" }}
-					onChange={(event) => void onImportFile(event)}
-				/>
-				<span style={styles.divider} aria-hidden />
-				<button
-					type="button"
-					style={{ ...styles.action, opacity: rows.length === 0 ? 0.45 : 1 }}
-					disabled={rows.length === 0}
-					title={`Create a TIDAL playlist from the ${rows.length} track${rows.length === 1 ? "" : "s"} currently shown`}
-					onClick={() => setPlaylistIds(rows.map((row) => row.id))}
-				>
+				<div ref={dataMenuRef} style={{ position: "relative" }}>
+					<button type="button" style={styles.action} aria-haspopup="menu" aria-expanded={dataMenuOpen} title="Export, import and backup" onClick={() => setDataMenuOpen((open) => !open)}>
+						Data ▾
+					</button>
+					{dataMenuOpen && (
+						<div style={styles.actionMenu} role="menu" aria-label="Export, import and backup">
+							<button type="button" role="menuitem" style={{ ...styles.menuItem, opacity: rows.length === 0 ? 0.45 : 1 }} disabled={rows.length === 0} title={`Export the ${rows.length} track${rows.length === 1 ? "" : "s"} currently shown`} onClick={() => { setDataMenuOpen(false); setExportRows(rows); }}>
+								Export view…
+							</button>
+							<button type="button" role="menuitem" style={{ ...styles.menuItem, opacity: allRows.length === 0 ? 0.45 : 1 }} disabled={allRows.length === 0} title={`Export every marked track (${allRows.length}) regardless of the filter or saved view`} onClick={() => { setDataMenuOpen(false); setExportRows(sortMarkedRows(allRows, sort, sortDir)); }}>
+								Export all…
+							</button>
+							<button type="button" role="menuitem" style={styles.menuItem} title="Import a cue-set JSON file (replaces that track's cues/markers; fills missing metadata, adds tags)" onClick={() => { setDataMenuOpen(false); fileInputRef.current?.click(); }}>
+								Import cue set…
+							</button>
+							<div style={styles.actionMenuSep} />
+							<button type="button" role="menuitem" style={styles.menuItem} title="Save marks, metadata/tags, views and settings as one backup JSON" onClick={() => { setDataMenuOpen(false); saveBackup(); }}>
+								Backup data…
+							</button>
+							<button type="button" role="menuitem" style={styles.menuItem} title="Restore a backup: replaces local entries for its tracks, merges views by id and re-applies settings" onClick={() => { setDataMenuOpen(false); backupInputRef.current?.click(); }}>
+								Restore backup…
+							</button>
+						</div>
+					)}
+				</div>
+				<input ref={fileInputRef} type="file" accept=".json,application/json" style={{ display: "none" }} onChange={(event) => void onImportFile(event)} />
+				<input ref={backupInputRef} type="file" accept=".json,application/json" style={{ display: "none" }} onChange={(event) => void onRestoreBackupFile(event)} />
+				<button type="button" style={{ ...styles.action, opacity: rows.length === 0 ? 0.45 : 1 }} disabled={rows.length === 0} title={`Create a TIDAL playlist from the ${rows.length} track${rows.length === 1 ? "" : "s"} currently shown`} onClick={() => setPlaylistIds(rows.map((row) => row.id))}>
 					Playlist from view…
 				</button>
-				<span style={styles.divider} aria-hidden />
-				<button
-					type="button"
-					style={{ ...styles.action, opacity: pendingMeta ? 0.45 : 1 }}
-					disabled={pendingMeta}
-					title="Re-read key, BPM, genre and dates from TIDAL for every marked track"
-					onClick={refreshMetadata}
-				>
+				<span style={{ flex: "1 1 auto" }} />
+				<button type="button" style={{ ...styles.action, opacity: pendingMeta ? 0.45 : 1 }} disabled={pendingMeta} title="Re-read key, BPM, genre and dates from TIDAL for every marked track" onClick={refreshMetadata}>
 					{pendingMeta ? "Refreshing metadata…" : "Refresh metadata"}
 				</button>
 			</div>
 			{importStatus !== undefined && (
 				<div style={{ fontSize: 12, color: importStatus.error ? "#ff8a8a" : "#8be28b" }} role="status">
 					{importStatus.text}
+				</div>
+			)}
+			{backupStatus !== undefined && (
+				<div style={{ fontSize: 12, color: backupStatus.error ? "#ff8a8a" : "#8be28b" }} role="status">
+					{backupStatus.text}
 				</div>
 			)}
 			<div style={styles.viewsBar} data-marked-views>
