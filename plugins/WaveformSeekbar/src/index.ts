@@ -692,12 +692,12 @@ function layoutRail(): boolean {
 	// TIDAL can have two #progressBar nodes at once (hidden footer copy + the Now Playing page's
 	// visible one); use the visible one.
 	const bars = Array.from(document.querySelectorAll<HTMLElement>("#progressBar"));
+	// Pick by layout rect only: we hide TIDAL's stock bar with `visibility: hidden` (which keeps
+	// its rect), while a hidden footer copy sits inside a display:none parent and has no rect.
 	const bar =
 		bars.find((el) => {
 			const r = el.getBoundingClientRect();
-			if (r.width <= 0 || r.height <= 0 || r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) return false;
-			const style = getComputedStyle(el);
-			return style.display !== "none" && style.visibility !== "hidden";
+			return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
 		}) ??
 		bars[0] ??
 		null;
