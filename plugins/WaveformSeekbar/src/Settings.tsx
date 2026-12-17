@@ -44,6 +44,9 @@ export const Settings = () => {
 								<b>W</b> — reset waveform zoom (whole track)
 							</li>
 							<li>
+								<b>L</b> — loop between the two marks around the playhead
+							</li>
+							<li>
 								<b>Alt/Option + ← / →</b> — previous / next marker or hot cue
 							</li>
 							<li>

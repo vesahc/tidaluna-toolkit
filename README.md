@@ -139,6 +139,13 @@ and **hot cues** per track.
   `Cancel` button (stops after the current track; need **Show waveform** on). The cache
   holds up to 3000 tracks and evicts the oldest unmarked entries first — a track with hot
   cues or markers is never evicted to make room.
+- **A-B loop** — press `L` to loop the stretch between the two marks either side of the
+  playhead (before the first mark it loops the first pair, after the last mark the last pair;
+  exactly on a mark it loops from that mark to the next). The looped stretch is tinted on the
+  rail, and playback jumps back to the start mark when it reaches the end mark. `L` again
+  stops the loop; moving or deleting a boundary mark, jumping outside the stretch, or changing
+  track also ends it. The jump is a seek from the plugin, so expect a short gap at the loop
+  point rather than a gapless sampler loop.
 - **Click/drag to seek** — drag across the rail (or the gaps between controls) to scrubs
   the fill and fires a single `PlayState.seek` on release.
 - **Wheel zoom** — scroll the wheel over the rail to zoom around the pointer (up to 50×
@@ -177,6 +184,7 @@ or add that URL as a store. Luna derives the plugin's update URL from the store 
 | `Cmd`+`Z` / `Ctrl`+`Z` | Undo the last marker or hot cue edit |
 | `M` | Add a marker at the playhead |
 | `W` | Reset the waveform zoom (show the whole track) |
+| `L` | Toggle the A-B loop between the two marks around the playhead |
 | `Alt`+`←` / `Alt`+`→` | Jump to the previous / next marker or cue (wraps around) |
 | `Alt`+`Shift`+`←` / `→` | Nudge the nearest mark (within 2 s of the playhead) 10 ms earlier / later |
 | `Cmd`/`Ctrl`+`Alt`+`Shift`+`←` / `→` | Nudge the nearest mark 100 ms earlier / later |
