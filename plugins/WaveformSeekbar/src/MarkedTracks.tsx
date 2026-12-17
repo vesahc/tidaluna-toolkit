@@ -472,6 +472,15 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 					</button>
 					<button
 						type="button"
+						style={{ ...styles.refresh, opacity: allRows.length === 0 ? 0.5 : 0.85 }}
+						disabled={allRows.length === 0}
+						title={`Export every marked track on this machine (${allRows.length}) regardless of the filter or saved view`}
+						onClick={() => setExportRows(sortMarkedRows(allRows, sort, sortDir))}
+					>
+						Export all…
+					</button>
+					<button
+						type="button"
 						style={{ ...styles.refresh, opacity: pendingMeta ? 0.5 : 0.85 }}
 						disabled={pendingMeta}
 						title="Re-read key, BPM, genre and dates from TIDAL for every marked track"

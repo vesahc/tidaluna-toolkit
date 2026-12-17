@@ -102,6 +102,13 @@ const FORMATS: FormatOption[] = [
 	},
 ];
 
+/** "Interplay · Real Life · Return of Lb + 2 more" — confirms what is being exported before saving. */
+function titlesPreview(rows: MarkedTrackRow[]): string {
+	const shown = rows.slice(0, 3).map((row) => row.title);
+	const rest = rows.length - shown.length;
+	return rest > 0 ? `${shown.join(" · ")} + ${rest} more` : shown.join(" · ");
+}
+
 function downloadBlob(fileName: string, mimeType: string, parts: BlobPart[]): void {
 	const url = URL.createObjectURL(new Blob(parts, { type: mimeType }));
 	const anchor = document.createElement("a");
@@ -157,6 +164,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ rows, onClose }) => 
 					</button>
 				</div>
 				{status !== undefined && <div style={styles.status}>{status}</div>}
+				<div style={styles.hint}>{titlesPreview(rows)}</div>
 				<div style={styles.list}>
 					{FORMATS.map((option) => (
 						<div key={option.format} style={styles.item}>

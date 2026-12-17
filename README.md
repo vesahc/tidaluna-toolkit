@@ -50,9 +50,10 @@ and **hot cues** per track.
   `Playlist from view…` to take every track currently shown, or right-click a row →
   `Add to playlist…`. The dialog creates a new unlisted playlist with those tracks in list
   order or appends them to one of your existing playlists.
-- **Export cue sets** — `Export view…` (every track currently shown), `Export selection…`
-  (ticked rows) or right-click a row → `Export cue set…` opens a dialog that saves the cue
-  set in one of these formats:
+- **Export cue sets** — `Export view…` (every track currently shown), `Export all…` (every
+  marked track on this machine, in the current sort order, ignoring filter and saved view),
+  `Export selection…` (ticked rows) or right-click a row → `Export cue set…` opens a dialog
+  showing the track titles and the formats it can save:
   - **All formats (.zip)** — a single archive holding the JSON, M3U, chapter text and
     Rekordbox XML files below (stored/uncompressed; opens in Finder, `unzip`, etc.).
   - **Cue set JSON** — the canonical document: track id, title/artist, duration, BPM, Camelot
