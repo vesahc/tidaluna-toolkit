@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addMarker, bpmColor, buildMarkedRows, camelotColor, camelotInRange, camelotOrder, collectMarkerLabels, compatibleCamelot, defaultSortDirection, emptyMarks, filterMarkedRows, keyDisplay, normalizeTags, parseCamelot, parseTags, rowSummary, setSlot, sortMarkedRows } from "./cues.ts";
+import { addMarker, bpmColor, buildMarkedRows, camelotColor, camelotInRange, camelotOrder, collectMarkerLabels, compatibleCamelot, defaultSortDirection, emptyMarks, filterMarkedRows, keyDisplay, normalizeTags, parseCamelot, parseTags, rowSummary, setSlot, setSlotLabel, sortMarkedRows } from "./cues.ts";
 
 test("buildMarkedRows lists only tracks with marks, sorted by title, with sorted chips", () => {
 	let b = setSlot(emptyMarks(), 1, 42);
@@ -178,6 +178,17 @@ test("filterMarkedRows matches marker labels with label:, has:label and free tex
 	assert.deepEqual(filterMarkedRows(rows, "has:labels").map((r) => r.id), ["1", "2"]);
 	assert.deepEqual(filterMarkedRows(rows, "drop").map((r) => r.id), ["1"], "free text sees marker labels");
 	assert.equal(filterMarkedRows(rows, "has:label has:cues").length, 0);
+});
+
+test("buildMarkedRows gives hot cue chips their label from slotLabels", () => {
+	let marks = setSlot(emptyMarks(), 1, 42);
+	marks = setSlotLabel(marks, 1, "drop");
+	marks = addMarker(marks, 10, "intro");
+	const rows = buildMarkedRows({ "1": marks }, { "1": { title: "A", duration: 100 } });
+	assert.deepEqual(rows[0]!.chips, [
+		{ kind: "marker", badge: "M1", time: 10, timeText: "0:10", label: "intro" },
+		{ kind: "slot", badge: "1", time: 42, timeText: "0:42", label: "drop" },
+	]);
 });
 
 test("collectMarkerLabels dedupes case-insensitively and sorts", () => {

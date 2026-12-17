@@ -10,6 +10,7 @@ import {
 	emptyMarks,
 	formatTime,
 	getSlot,
+	getSlotLabel,
 	hasMarks,
 	keyForSlot,
 	moveMarker,
@@ -21,6 +22,7 @@ import {
 	removeMarkerAt,
 	setMarkerLabel,
 	setSlot,
+	setSlotLabel,
 	slotForKey,
 } from "./cues.ts";
 
@@ -193,6 +195,52 @@ test("setMarkerLabel trims, cuts, removes on empty and ignores unchanged values"
 	const cleared = setMarkerLabel(labelled, 0, "   ");
 	assert.deepEqual(cleared.markers, [{ time: 10 }]);
 	assert.equal(setMarkerLabel(m, 3, "nope"), m);
+});
+
+test("hot cue labels live in slotLabels: set, clear with the slot, normalise and survive other edits", () => {
+	let m = setSlot(emptyMarks(), 2, 10);
+	m = setSlotLabel(m, 2, " Drop ");
+	assert.equal(getSlotLabel(m, 2), "Drop");
+	assert.equal(getSlotLabel(m, 1), undefined, "empty slot has no label");
+	assert.equal(getSlotLabel(m, 3), undefined);
+	assert.equal(setSlotLabel(m, 2, "Drop"), m, "same label is a no-op");
+	assert.equal(setSlotLabel(m, 9, "nope"), m, "cannot label an empty slot");
+	const plain = setSlot(emptyMarks(), 2, 10);
+	assert.equal(setSlotLabel(plain, 2, undefined), plain, "clearing an unlabelled cue is a no-op");
+	assert.equal("slotLabels" in setSlotLabel(m, 2, undefined), false, "clearing the last label drops the field");
+	// Other edits carry the labels along
+	const withMarker = addMarker(m, 20, "x");
+	assert.equal(getSlotLabel(withMarker, 2), "Drop");
+	assert.equal(getSlotLabel(moveMarker(withMarker, 0, 30), 2), "Drop");
+	assert.equal(getSlotLabel(removeMarkerAt(withMarker, 0), 2), "Drop");
+	assert.equal(getSlotLabel(setSlot(withMarker, 5, 99), 2), "Drop");
+	// Clearing the slot drops its label; an all-empty label list is omitted again
+	const cleared = clearSlot(m, 2);
+	assert.equal(getSlotLabel(cleared, 2), undefined);
+	assert.equal("slotLabels" in cleared, false);
+	const long = setSlotLabel(m, 2, "x".repeat(50));
+	assert.equal(getSlotLabel(long, 2)!.length, 32);
+	// normalizeMarks reads slotLabels defensively
+	const norm = normalizeMarks({ slots: [1, 2, 3], slotLabels: ["  intro ", "", 42], markers: [] });
+	assert.equal(getSlotLabel(norm, 1), "intro");
+	assert.equal(getSlotLabel(norm, 2), undefined);
+	assert.equal(getSlotLabel(norm, 3), undefined);
+	assert.equal("slotLabels" in normalizeMarks({ slots: [null], slotLabels: ["ghost"] }), false, "label on an empty slot is dropped");
+});
+
+test("promoteMarkers carries marker labels onto the new hot cues", () => {
+	let m = setSlot(emptyMarks(), 2, 100);
+	m = addMarker(m, 10, "drop");
+	m = addMarker(m, 20);
+	m = addMarker(m, 30, "outro");
+	const next = promoteMarkers(m);
+	assert.equal(getSlotLabel(next, 1), "drop");
+	assert.equal(getSlotLabel(next, 3), undefined, "unlabelled marker gives an unlabelled cue");
+	assert.equal(getSlotLabel(next, 4), "outro");
+	assert.equal(getSlotLabel(next, 2), undefined);
+	// Unlabelled promotion leaves no slotLabels field
+	const bare = promoteMarkers(addMarker(setSlot(emptyMarks(), 2, 50), 10));
+	assert.equal("slotLabels" in bare, false);
 });
 
 test("promoteMarkers fills the lowest free slots, earliest markers first, and leaves the rest", () => {

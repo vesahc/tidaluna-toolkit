@@ -17,6 +17,8 @@ export interface TrackMarks {
 	slots: (number | null)[];
 	/** Labelled, slot-less markers, kept sorted by time. */
 	markers: Marker[];
+	/** Optional label per hot cue at index slot-1; omitted while no hot cue has a label. */
+	slotLabels?: (string | null)[];
 }
 
 export const emptyMarks = (): TrackMarks => ({ slots: new Array<number | null>(SLOTS).fill(null), markers: [] });
@@ -24,6 +26,19 @@ export const emptyMarks = (): TrackMarks => ({ slots: new Array<number | null>(S
 const roundMs = (time: number) => Math.round(Math.max(0, time) * 1000) / 1000;
 
 const isValidSlot = (slot: number) => Number.isInteger(slot) && slot >= 1 && slot <= SLOTS;
+
+const cleanLabel = (label: string | undefined) => (label ?? "").trim().slice(0, MAX_LABEL_LENGTH);
+
+/** Copy of the slot label list (length SLOTS) when the marks carry one, otherwise undefined. */
+const labelsOf = (marks: TrackMarks): (string | null)[] | undefined => (marks.slotLabels === undefined ? undefined : [...marks.slotLabels]);
+
+/** Slot-label field to spread into a result object: a fresh copy when present, nothing otherwise. */
+const carryLabels = (marks: TrackMarks): Pick<TrackMarks, "slotLabels"> | Record<string, never> => (marks.slotLabels === undefined ? {} : { slotLabels: [...marks.slotLabels] });
+
+/** Drop an all-empty label list so ordinary objects never carry dead fields. */
+function finishLabels(labels: (string | null)[] | undefined): Pick<TrackMarks, "slotLabels"> | Record<string, never> {
+	return labels !== undefined && labels.some((label) => label !== null) ? { slotLabels: labels } : {};
+}
 
 /** Read whatever is in storage without trusting its shape (older versions, hand edits). */
 export function normalizeMarks(raw: Partial<TrackMarks> | undefined | null): TrackMarks {
@@ -33,6 +48,19 @@ export function normalizeMarks(raw: Partial<TrackMarks> | undefined | null): Tra
 			const v = raw.slots[i];
 			if (typeof v === "number" && Number.isFinite(v)) marks.slots[i] = roundMs(v);
 		}
+	}
+	if (Array.isArray(raw?.slotLabels)) {
+		const labels: (string | null)[] = new Array<string | null>(SLOTS).fill(null);
+		let any = false;
+		for (let i = 0; i < SLOTS; i++) {
+			const v = raw.slotLabels[i];
+			if (typeof v !== "string" || marks.slots[i] === null) continue;
+			const clean = cleanLabel(v);
+			if (clean === "") continue;
+			labels[i] = clean;
+			any = true;
+		}
+		if (any) marks.slotLabels = labels;
 	}
 	if (Array.isArray(raw?.markers)) {
 		for (const m of raw.markers) {
@@ -64,20 +92,42 @@ export function getSlot(marks: TrackMarks, slot: number): number | undefined {
 	return marks.slots[slot - 1] ?? undefined;
 }
 
+/** Label of hot cue `slot`, or undefined when empty, unlabelled or the slot is unoccupied. */
+export function getSlotLabel(marks: TrackMarks, slot: number): string | undefined {
+	if (!isValidSlot(slot) || marks.slots[slot - 1] == null) return undefined;
+	const label = marks.slotLabels?.[slot - 1];
+	return label === null || label === undefined || label === "" ? undefined : label;
+}
+
+/** Copy of `marks` with hot cue `slot` labelled `label`; empty clears it. No-op when unchanged. */
+export function setSlotLabel(marks: TrackMarks, slot: number, label: string | undefined): TrackMarks {
+	if (!isValidSlot(slot) || marks.slots[slot - 1] == null) return marks;
+	const clean = cleanLabel(label);
+	const current = marks.slotLabels?.[slot - 1] ?? null;
+	if ((current ?? "") === clean) return marks;
+	const labels = labelsOf(marks) ?? new Array<string | null>(SLOTS).fill(null);
+	labels[slot - 1] = clean === "" ? null : clean;
+	return { slots: [...marks.slots], markers: [...marks.markers], ...finishLabels(labels) };
+}
+
 /** Copy of `marks` with `slot` set to `time` (replaces what was there). */
 export function setSlot(marks: TrackMarks, slot: number, time: number): TrackMarks {
 	if (!isValidSlot(slot) || !Number.isFinite(time)) return marks;
 	const slots = [...marks.slots];
 	slots[slot - 1] = roundMs(time);
-	return { slots, markers: [...marks.markers] };
+	return { slots, markers: [...marks.markers], ...carryLabels(marks) };
 }
 
-/** Copy of `marks` with `slot` emptied. No-op when it already was. */
+/** Copy of `marks` with `slot` emptied (its label goes with it). No-op when it already was. */
 export function clearSlot(marks: TrackMarks, slot: number): TrackMarks {
 	if (!isValidSlot(slot) || marks.slots[slot - 1] == null) return marks;
 	const slots = [...marks.slots];
 	slots[slot - 1] = null;
-	return { slots, markers: [...marks.markers] };
+	let labels = labelsOf(marks);
+	if (labels !== undefined) {
+		labels[slot - 1] = null;
+	}
+	return { slots, markers: [...marks.markers], ...finishLabels(labels) };
 }
 
 /** Copy of `marks` with a labelled marker added, kept sorted. */
@@ -86,14 +136,14 @@ export function addMarker(marks: TrackMarks, time: number, label?: string): Trac
 	const marker: Marker = { time: roundMs(time) };
 	if (label !== undefined && label !== "") marker.label = label;
 	const markers = [...marks.markers, marker].sort((a, b) => a.time - b.time);
-	return { slots: [...marks.slots], markers };
+	return { slots: [...marks.slots], markers, ...carryLabels(marks) };
 }
 
 /** Copy of `marks` with the marker at `index` removed. */
 export function removeMarkerAt(marks: TrackMarks, index: number): TrackMarks {
 	if (index < 0 || index >= marks.markers.length) return marks;
 	const markers = marks.markers.filter((_, i) => i !== index);
-	return { slots: [...marks.slots], markers };
+	return { slots: [...marks.slots], markers, ...carryLabels(marks) };
 }
 
 /** Longest marker label kept; anything longer is cut. */
@@ -111,7 +161,7 @@ export function moveMarker(marks: TrackMarks, index: number, time: number): Trac
 	if (old.time === rounded) return marks;
 	const moved: Marker = { ...old, time: rounded };
 	const markers = marks.markers.map((m, i) => (i === index ? moved : m)).sort((a, b) => a.time - b.time);
-	return { slots: [...marks.slots], markers };
+	return { slots: [...marks.slots], markers, ...carryLabels(marks) };
 }
 
 /** Copy of `marks` with the marker at `index` labelled `label`; an empty label removes it. */
@@ -126,13 +176,14 @@ export function setMarkerLabel(marks: TrackMarks, index: number, label: string |
 		if (clean !== "") next.label = clean;
 		return next;
 	});
-	return { slots: [...marks.slots], markers };
+	return { slots: [...marks.slots], markers, ...carryLabels(marks) };
 }
 
 /**
  * Turn markers into hot cues, earliest first, filling the lowest-numbered free slots only
- * (an occupied slot is never overwritten). Markers that don't fit stay as markers. Returns
- * the same object when there are no markers or no free slots.
+ * (an occupied slot is never overwritten). A marker's label moves onto its new hot cue.
+ * Markers that don't fit stay as markers. Returns the same object when there are no markers
+ * or no free slots.
  */
 export function promoteMarkers(marks: TrackMarks): TrackMarks {
 	if (marks.markers.length === 0) return marks;
@@ -142,9 +193,18 @@ export function promoteMarkers(marks: TrackMarks): TrackMarks {
 	if (free.length === 0) return marks;
 	const sorted = [...marks.markers].sort((a, b) => a.time - b.time);
 	const take = Math.min(free.length, sorted.length);
-	for (let i = 0; i < take; i++) slots[free[i]!] = roundMs(sorted[i]!.time);
+	let labels = labelsOf(marks);
+	for (let i = 0; i < take; i++) {
+		const marker = sorted[i]!;
+		const index = free[i]!;
+		slots[index] = roundMs(marker.time);
+		if (marker.label !== undefined && marker.label !== "") {
+			labels = labels ?? new Array<string | null>(SLOTS).fill(null);
+			labels[index] = cleanLabel(marker.label);
+		}
+	}
 	const remaining = sorted.slice(take).map((m) => ({ ...m }));
-	return { slots, markers: remaining };
+	return { slots, markers: remaining, ...finishLabels(labels) };
 }
 
 /** A cue slot or marker picked out by position/time: what an edit or nudge acts on. */
@@ -513,7 +573,10 @@ export function buildMarkedRows(tracks: Record<string, TrackMarks>, meta: Record
 		const chips: TrackChip[] = [];
 		marks.slots.forEach((time, i) => {
 			if (time === null) return;
-			chips.push({ kind: "slot", badge: String(i + 1), time, timeText: formatTime(time) });
+			const label = getSlotLabel(marks, i + 1);
+			const chip: TrackChip = { kind: "slot", badge: String(i + 1), time, timeText: formatTime(time) };
+			if (label !== undefined) chip.label = label;
+			chips.push(chip);
 		});
 		marks.markers.forEach((marker, i) => {
 			const chip: TrackChip = { kind: "marker", badge: `M${i + 1}`, time: marker.time, timeText: formatTime(marker.time) };
@@ -639,7 +702,7 @@ function rowMatchesToken(row: MarkedTrackRow, token: string): boolean {
 				case "tag":
 					return row.tags.some((tag) => tag.toLowerCase() === value);
 				case "label":
-					return row.chips.some((chip) => chip.kind === "marker" && (chip.label ?? "").toLowerCase().includes(value));
+					return row.chips.some((chip) => (chip.label ?? "").toLowerCase().includes(value));
 				case "genre":
 					return (row.genre ?? "").toLowerCase().includes(value);
 				case "key":
@@ -657,7 +720,7 @@ function rowMatchesToken(row: MarkedTrackRow, token: string): boolean {
 					if (value === "cues") return row.chips.some((chip) => chip.kind === "slot");
 					if (value === "markers") return row.chips.some((chip) => chip.kind === "marker");
 					if (value === "tags") return row.tags.length > 0;
-					if (value === "label" || value === "labels") return row.chips.some((chip) => chip.kind === "marker" && (chip.label ?? "") !== "");
+					if (value === "label" || value === "labels") return row.chips.some((chip) => (chip.label ?? "") !== "");
 					return false;
 				case "added":
 					return row.addedAt !== undefined && dayStamp(row.addedAt).includes(value);
@@ -673,20 +736,23 @@ function rowMatchesToken(row: MarkedTrackRow, token: string): boolean {
 	return haystack.includes(token);
 }
 
-/** Distinct marker labels across every track (trimmed, deduped case-insensitively, sorted A-Z), for label suggestions. */
+/** Distinct labels across every track — marker labels and hot cue labels (trimmed, deduped case-insensitively, sorted A-Z), for label suggestions. */
 export function collectMarkerLabels(tracks: Record<string, TrackMarks>): string[] {
 	const seen = new Set<string>();
 	const out: string[] = [];
+	const add = (raw: unknown) => {
+		const label = typeof raw === "string" ? raw.trim() : "";
+		if (label === "") return;
+		const key = label.toLowerCase();
+		if (seen.has(key)) return;
+		seen.add(key);
+		out.push(label);
+	};
 	for (const marks of Object.values(tracks)) {
-		if (marks === null || typeof marks !== "object" || !Array.isArray(marks.markers)) continue;
-		for (const marker of marks.markers) {
-			const label = typeof marker?.label === "string" ? marker.label.trim() : "";
-			if (label === "") continue;
-			const key = label.toLowerCase();
-			if (seen.has(key)) continue;
-			seen.add(key);
-			out.push(label);
-		}
+		if (marks === null || typeof marks !== "object") continue;
+		if (Array.isArray(marks.slotLabels)) for (const label of marks.slotLabels) add(label);
+		if (!Array.isArray(marks.markers)) continue;
+		for (const marker of marks.markers) add(marker?.label);
 	}
 	return out.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
 }

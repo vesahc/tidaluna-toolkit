@@ -80,6 +80,23 @@ test("rowsForExport keeps list order and filters by ids", () => {
 	assert.deepEqual(rowsForExport([a, b, c]).map((r) => r.id), ["1", "2", "3"]);
 });
 
+test("hot cue labels are exported as hotCueLabels and used as chapter/Rekordbox names", () => {
+	const labelled = row({
+		chips: [chip("slot", "1", 10, "drop"), chip("slot", "2", 20), chip("marker", "M1", 30)],
+	});
+	const set = doc([labelled]);
+	const track = set.tracks[0]!;
+	assert.deepEqual(track.hotCues, { "1": 10, "2": 20 });
+	assert.deepEqual(track.hotCueLabels, { "1": "drop" });
+	assert.ok(!("label" in track.markers[0]!));
+	assert.ok(exportChapters(set).includes("0:10 drop\n0:20 Cue 2\n0:30 M1"));
+	const xml = exportRekordboxXml(set);
+	assert.ok(xml.includes(`<POSITION_MARK Name="drop" Type="0" Start="10" Num="0"/>`));
+	assert.ok(xml.includes(`<POSITION_MARK Name="Cue 2" Type="0" Start="20" Num="1"/>`));
+	// No labels: field is omitted from the canonical doc
+	assert.equal("hotCueLabels" in doc().tracks[0]!, false);
+});
+
 test("exportJson round-trips the canonical document", () => {
 	const set = doc();
 	const text = exportJson(set);

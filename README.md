@@ -16,16 +16,18 @@ and **hot cues** per track.
   shows, the playback controls row is lifted just enough to clear the rail, and everything
   is restored when the plugin unloads.
 - **Hot cues** — ten per track, one per number key. Setting a cue never overwrites an
-  occupied slot: clear it first (`Cmd`/`Ctrl`+`Shift`+digit) to move it.
+  occupied slot: clear it first (`Cmd`/`Ctrl`+`Shift`+digit) to move it. Hot cues can carry a
+  label too (double-click the cue's notch on the rail, or edit it on the Marked tracks page);
+  labels show on hover on the rail, ride along through export, and survive promoting markers.
 - **Markers and cues on the rail** — each hot cue and marker draws a faint 1 px hairline
   through the waveform and a small notch on the top edge. Hot cues show their slot number
   in the label strip below the waveform; markers dropped with `M` show a running badge
   `M1`, `M2`, … in time order; a marker's own label shows on hover. The nearest notch
   brightens under the pointer. Right-click a notch (or cue) to remove it.
 - **Edit marks** — drag a notch to move its marker or hot cue (the label strip shows the
-  time while dragging; nothing is saved until you drop it). Double-click a marker to
+  time while dragging; nothing is saved until you drop it). Double-click a hot cue or marker to
   rename its label (Enter saves, Escape cancels, empty clears it; existing labels are suggested
-  via autocomplete). Marker labels are searchable on the Marked tracks page with `label:` (and
+  via autocomplete). Marker and cue labels are searchable on the Marked tracks page with `label:` (and
   plain text). `Cmd`/`Ctrl` + `Z`
   undoes a move, rename or nudge like any other edit.
 - **Marked tracks page** — Luna Settings has a **Marked tracks** tab (also reachable from the
@@ -33,13 +35,15 @@ and **hot cues** per track.
   this machine: artist above track title, genre pill inline with the title, key (Camelot + musical
   name, e.g. `8A · Am`) and BPM beside the duration on the right, release date and date added, plus the cue/marker times as
   chips (`1 · 0:42`, `M1 · 1:05`). Click a track to play it, or a chip to play and jump to
-  that mark. A marker chip has a label half: click it (or `+ label`) to rename the marker
-  inline right on the page (Enter/blur saves, Escape cancels, empty clears; existing labels
-  autocomplete) — no need to hit the notch on the rail; rename on the rail still works too.
+  that mark. Hot cue and marker chips have a label half (or show a small `✎` on hover when
+  unlabelled): click it to rename inline on the page (Enter/blur saves, Escape cancels, empty
+  clears; existing labels autocomplete) — no need to hit the notch on the rail; rename on the
+  rail still works too.
   Right-click a row → `Promote N markers to hot cues` turns the earliest markers
-  into hot cues in the lowest free slots (never overwriting an occupied slot; markers that
+  into hot cues in the lowest free slots (never overwriting an occupied slot; a marker's label
+  moves to its new hot cue; markers that
   don't fit stay markers; undoable with `Cmd`/`Ctrl`+`Z`). Sort by title, artist, recently edited, date added, date published, BPM, key,
-  duration or most marks, with an arrow button to flip ascending/descending. Filter with free text or tokens (`tag:drums`, `label:drop` marker labels, `genre:funk`,
+  duration or most marks, with an arrow button to flip ascending/descending. Filter with free text or tokens (`tag:drums`, `label:drop` on cue or marker labels, `genre:funk`,
   `key:8A`, `key:7A-9A` Camelot range, `compat:8A` harmonic neighbours, `bpm:85-110`, `has:cues`, `has:markers`, `has:label`, `added:2026-12`, `published:2019`).
   Right-click a row to play it, find compatible keys, pin it to a view, or clear its hot
   cues, markers or both (undoable with `Cmd`/`Ctrl`+`Z`). Key is colour-coded per Camelot wheel position (B brighter than A) and
@@ -64,8 +68,8 @@ and **hot cues** per track.
   - **All formats (.zip)** — a single archive holding the JSON, M3U, chapter text and
     Rekordbox XML files below (stored/uncompressed; opens in Finder, `unzip`, etc.).
   - **Cue set JSON** — the canonical document: track id, title/artist, duration, BPM, Camelot
-    and musical key, genre, tags, release date, hot cues as a slot → seconds map, and markers
-    as `{ time, label? }` in time order (`format: "tidaluna-cue-set"`, `version: 1`).
+    and musical key, genre, tags, release date, hot cues as a slot → seconds map (plus
+    `hotCueLabels` for labelled cues, omitted when none), and markers as `{ time, label? }` in time order (`format: "tidaluna-cue-set"`, `version: 1`).
   - **M3U playlist** — `#EXTM3U` + `#EXTINF:<seconds>,<artist> - <title>` entries linking to
     `https://tidal.com/browse/track/<id>`, in list order.
   - **Chapter markers (text)** — one `# Title — Artist` section per track followed by
@@ -143,7 +147,7 @@ Luna Settings → Plugins → Waveform Seekbar:
 Four entries in Luna's plugin storage (`@luna/pluginStorage` IndexedDB); marks, meta and
 peaks are keyed by TIDAL track ID, views are a list:
 
-- `WaveformSeekbar.marks` — `{ tracks: { [trackId]: { slots: (number|null)[10], markers: { time, label? }[] } } }`
+- `WaveformSeekbar.marks` — `{ tracks: { [trackId]: { slots: (number|null)[10], markers: { time, label? }[], slotLabels?: (string|null)[10] } } }` (`slotLabels` only present while some hot cue has a label)
 - `WaveformSeekbar.meta` — `{ tracks: { [trackId]: { title?, artist?, duration?, key?, keyScale?, bpm?, genre?, publishedAt?, addedAt?, updatedAt?, resolvedAt?, tags? } } }`, cached for the Marked tracks list when marks are saved; key/BPM from TIDAL's track payload, genre from TIDAL's OpenAPI v2 `genres` relationship (falling back to the album genre). Entries without `resolvedAt` are resolved lazily from TIDAL.
 - `WaveformSeekbar.views` — `{ views: { id, name, query, sort, direction, pinned? }[] }` (saved dynamic views for the Marked tracks page; `pinned` holds track ids pinned into a view)
 - `WaveformSeekbar.peaks.v2` — `{ tracks: { [trackId]: <base64 of 1200 quantised buckets> } }` (LRU-capped at 3000 tracks)

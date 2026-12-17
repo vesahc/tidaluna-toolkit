@@ -69,7 +69,7 @@ export const Settings = () => {
 						</ul>
 						All except clearing one hot cue are rebindable in Luna Settings.
 						<br />
-						Drag a notch to move a marker or hot cue. Double-click a marker to rename it.
+						Drag a notch to move a marker or hot cue. Double-click a hot cue or marker to rename its label.
 					</>
 				}
 				checked={hotkeys}

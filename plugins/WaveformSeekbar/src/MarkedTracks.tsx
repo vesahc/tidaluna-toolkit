@@ -34,6 +34,8 @@ export interface MarkedTracksProps {
 	onSetTags: (id: string, tags: string[]) => void;
 	/** Rename a marker's label (undefined or empty clears it); markerIndex is the marker's position in time order. */
 	onSetLabel: (id: string, markerIndex: number, label: string | undefined) => void;
+	/** Rename a hot cue's label (undefined or empty clears it); slot is 1..10. */
+	onSetCueLabel: (id: string, slot: number, label: string | undefined) => void;
 	/** Turn a track's markers into hot cues, earliest first, filling the lowest free slots. */
 	onPromote: (id: string) => void;
 }
@@ -188,7 +190,8 @@ const styles = {
 		maxWidth: 140,
 	} as React.CSSProperties,
 	chipLabelInput: { ...controlStyle, fontFamily: mono, fontSize: 11, padding: "1px 7px", width: 130, borderRadius: 999 } as React.CSSProperties,
-	rowMeta: { display: "inline-flex", alignItems: "baseline", gap: 8, flex: "0 0 auto", fontFamily: mono } as React.CSSProperties,
+	rowMeta: { display: "inline-flex", alignItems: "baseline", gap: 2, flex: "0 0 auto", fontFamily: mono } as React.CSSProperties,
+	sep: { fontSize: 9, opacity: 0.5, margin: "0 3px", fontWeight: 400, lineHeight: 1 } as React.CSSProperties,
 	duration: { fontFamily: mono, fontSize: 12, opacity: 0.6, minWidth: 40, textAlign: "right", flex: "0 0 auto" } as React.CSSProperties,
 	empty: { opacity: 0.7, padding: "16px 4px" } as React.CSSProperties,
 	check: { margin: "3px 0 0", accentColor: accent, cursor: "pointer", flex: "0 0 auto" } as React.CSSProperties,
@@ -283,10 +286,6 @@ const styles = {
 	} as React.CSSProperties,
 };
 
-function chipText(chip: TrackChip): string {
-	return chip.label !== undefined ? `${chip.badge} ${chip.label} · ${chip.timeText}` : `${chip.badge} · ${chip.timeText}`;
-}
-
 interface TidalExtraFields {
 	title?: string;
 	artists?: { name?: string }[];
@@ -347,7 +346,7 @@ function datesLine(row: MarkedTrackRow): string {
 const TAG_POOL_ID = "waveform-seekbar-tag-pool";
 const MARKER_LABEL_POOL_ID = "waveform-seekbar-marker-label-pool-marked";
 
-export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onSetTags, onSetLabel, onPromote }) => {
+export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onSetTags, onSetLabel, onSetCueLabel, onPromote }) => {
 	const [, setTick] = React.useState(0);
 	const [query, setQuery] = React.useState("");
 	const [sort, setSort] = React.useState<MarkedSort>("title");
@@ -414,7 +413,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 		.join("\n");
 	const pendingMeta = missing !== "";
 	const tagPool = Array.from(new Set(allRows.flatMap((row) => row.tags))).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
-	const labelPool = Array.from(new Set(allRows.flatMap((row) => row.chips.flatMap((chip) => (chip.kind === "marker" && chip.label !== undefined && chip.label !== "" ? [chip.label] : []))))).sort((a, b) =>
+	const labelPool = Array.from(new Set(allRows.flatMap((row) => row.chips.flatMap((chip) => (chip.label !== undefined && chip.label !== "" ? [chip.label] : []))))).sort((a, b) =>
 		a.localeCompare(b, undefined, { sensitivity: "base" }),
 	);
 	React.useEffect(() => {
@@ -693,6 +692,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 							onPlay={onPlay}
 							onSetTags={onSetTags}
 							onSetLabel={onSetLabel}
+							onSetCueLabel={onSetCueLabel}
 							onContextMenu={(event) => {
 								event.preventDefault();
 								setMenu({ x: event.clientX, y: event.clientY, row });
@@ -876,10 +876,11 @@ interface MarkedTrackItemProps {
 	onPlay: MarkedTracksProps["onPlay"];
 	onSetTags: MarkedTracksProps["onSetTags"];
 	onSetLabel: MarkedTracksProps["onSetLabel"];
+	onSetCueLabel: MarkedTracksProps["onSetCueLabel"];
 	onContextMenu: (event: React.MouseEvent) => void;
 }
 
-const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, pinned, onToggleSelect, onPlay, onSetTags, onSetLabel, onContextMenu }) => {
+const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, pinned, onToggleSelect, onPlay, onSetTags, onSetLabel, onSetCueLabel, onContextMenu }) => {
 	const [editingTags, setEditingTags] = React.useState(false);
 	const [tagInput, setTagInput] = React.useState("");
 	const headline = headlineParts(row);
@@ -964,9 +965,15 @@ const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, pinned
 					<span style={styles.rowMeta}>
 						{headline.key !== undefined && (
 							<span style={{ color: camelotColor(headline.camelot), fontWeight: 600, fontSize: 12 }} title={headline.camelot !== undefined ? `Camelot ${headline.camelot}` : "Musical key"}>
-								{headline.key}
+								{headline.key.split(" · ").map((part, i) => (
+									<React.Fragment key={part}>
+										{i > 0 && <span style={styles.sep}>·</span>}
+										{part}
+									</React.Fragment>
+								))}
 							</span>
 						)}
+						{headline.key !== undefined && headline.bpm !== undefined && <span style={styles.sep}>·</span>}
 						{headline.bpm !== undefined && (
 							<span style={{ color: headline.bpmColorValue, fontWeight: 600, fontSize: 12 }} title="Tempo">
 								{headline.bpm}
@@ -988,7 +995,12 @@ const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, pinned
 				<div style={styles.chipGroups} data-marked-cues>
 					<div style={styles.chipRow}>
 						{cueChips.map((chip) => (
-							<ChipButton key={`${chip.kind}-${chip.badge}-${chip.time}`} chip={chip} onClick={() => onPlay(row.id, chip.time)} />
+							<LabelChip
+								key={`${chip.kind}-${chip.badge}-${chip.time}`}
+								chip={chip}
+								onJump={() => onPlay(row.id, chip.time)}
+								onRename={(label) => onSetCueLabel(row.id, Number(chip.badge), label)}
+							/>
 						))}
 					</div>
 				</div>
@@ -997,7 +1009,7 @@ const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, pinned
 				<div style={styles.chipGroups} data-marked-markers>
 					<div style={styles.chipRow}>
 						{markerChips.map((chip) => (
-							<MarkerChip
+							<LabelChip
 								key={`${chip.kind}-${chip.badge}-${chip.time}`}
 								chip={chip}
 								onJump={() => onPlay(row.id, chip.time)}
@@ -1011,23 +1023,13 @@ const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, pinned
 	);
 };
 
-const ChipButton: React.FC<{ chip: TrackChip; onClick: () => void }> = ({ chip, onClick }) => (
-	<button
-		type="button"
-		style={styles.chip}
-		title={chip.label !== undefined ? `${chip.label} at ${chip.timeText} — click to jump here` : `Jump to ${chip.timeText}`}
-		onClick={onClick}
-	>
-		{chipText(chip)}
-	</button>
-);
-
 /**
- * Marker chip on the Marked tracks page: one part jumps to the marker, the label part opens an
- * inline editor (Enter/blur saves, Escape cancels, empty clears). Labels can be shared across
- * tracks via the datalist.
+ * Chip on the Marked tracks page for a hot cue or marker: one part jumps to it, the label part
+ * opens an inline editor (Enter/blur saves, Escape cancels, empty clears). Unlabelled chips stay
+ * compact — hover reveals a small pencil to add a label; labelled chips show the label always.
+ * Labels autocomplete from every label used across tracks.
  */
-const MarkerChip: React.FC<{ chip: TrackChip; onJump: () => void; onRename: (label: string | undefined) => void }> = ({ chip, onJump, onRename }) => {
+const LabelChip: React.FC<{ chip: TrackChip; onJump: () => void; onRename: (label: string | undefined) => void }> = ({ chip, onJump, onRename }) => {
 	const [editing, setEditing] = React.useState(false);
 	const [draft, setDraft] = React.useState("");
 	const [hover, setHover] = React.useState(false);
@@ -1071,7 +1073,9 @@ const MarkerChip: React.FC<{ chip: TrackChip; onJump: () => void; onRename: (lab
 	return (
 		<span style={styles.markerChip} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
 			<button type="button" style={styles.markerChipJump} title={`Jump to ${chip.badge} at ${chip.timeText}`} onClick={onJump}>
-				{chip.badge} · {chip.timeText}
+				{chip.badge}
+				<span style={styles.sep}>·</span>
+				{chip.timeText}
 			</button>
 			{label !== undefined ? (
 				<button

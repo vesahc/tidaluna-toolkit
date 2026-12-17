@@ -34,6 +34,8 @@ export interface ExportTrack {
 	tags?: string[];
 	publishedAt?: string;
 	hotCues: ExportHotCues;
+	/** Labels for hot cues that have one, keyed by slot number (same keys as `hotCues`); omitted when none. */
+	hotCueLabels?: Record<string, string>;
 	markers: ExportMarker[];
 }
 
@@ -71,6 +73,7 @@ export function buildExportSet(rows: MarkedTrackRow[], exportedAt: Date | string
 
 function exportTrack(row: MarkedTrackRow): ExportTrack {
 	const hotCues: ExportHotCues = {};
+	const hotCueLabels: Record<string, string> = {};
 	const markers: ExportMarker[] = [];
 	const slots: TrackChip[] = [];
 	for (const chip of row.chips) {
@@ -82,10 +85,14 @@ function exportTrack(row: MarkedTrackRow): ExportTrack {
 		}
 	}
 	slots.sort((a, b) => Number(a.badge) - Number(b.badge));
-	for (const chip of slots) hotCues[chip.badge] = roundMs(chip.time);
+	for (const chip of slots) {
+		hotCues[chip.badge] = roundMs(chip.time);
+		if (chip.label !== undefined && chip.label !== "") hotCueLabels[chip.badge] = chip.label;
+	}
 	markers.sort((a, b) => a.time - b.time);
 
 	const track: ExportTrack = { id: row.id, title: row.title, hotCues, markers };
+	if (Object.keys(hotCueLabels).length > 0) track.hotCueLabels = hotCueLabels;
 	if (row.artist !== "") track.artist = row.artist;
 	if (row.duration > 0) track.duration = roundMs(row.duration);
 	if (row.bpm !== undefined && Number.isFinite(row.bpm) && row.bpm > 0) track.bpm = row.bpm;
@@ -132,7 +139,10 @@ export function exportChapters(doc: ExportSet): string {
 	const sections: string[] = [];
 	for (const track of doc.tracks) {
 		const marks: { time: number; label: string; slot?: number }[] = [];
-		for (const [slot, time] of Object.entries(track.hotCues)) marks.push({ time, label: `Cue ${slot}`, slot: Number(slot) });
+		for (const [slot, time] of Object.entries(track.hotCues)) {
+			const label = track.hotCueLabels?.[slot];
+			marks.push({ time, label: label !== undefined && label !== "" ? label : `Cue ${slot}`, slot: Number(slot) });
+		}
 		track.markers.forEach((marker, i) => {
 			marks.push({ time: marker.time, label: marker.label !== undefined && marker.label !== "" ? marker.label : `M${i + 1}` });
 		});
@@ -195,9 +205,9 @@ export function exportRekordboxXml(doc: ExportSet, playlistName = "Waveform Seek
 			.sort((a, b) => a - b);
 		for (const slot of slots) {
 			const num = slot >= 1 && slot <= 8 ? slot - 1 : -1;
-			marks.push(
-				`\t\t\t<POSITION_MARK Name="Cue ${slot}" Type="0" Start="${roundMs(track.hotCues[String(slot)]!)}" Num="${num}"/>`,
-			);
+			const label = track.hotCueLabels?.[String(slot)];
+			const name = label !== undefined && label !== "" ? label : `Cue ${slot}`;
+			marks.push(`			<POSITION_MARK Name="${xmlEscape(oneLine(name))}" Type="0" Start="${roundMs(track.hotCues[String(slot)]!)}" Num="${num}"/>`);
 		}
 		track.markers.forEach((marker, i) => {
 			const name = marker.label !== undefined && marker.label !== "" ? marker.label : `M${i + 1}`;
