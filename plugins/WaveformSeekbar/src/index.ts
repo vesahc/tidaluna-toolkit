@@ -2,6 +2,7 @@ import { Tracer, type LunaUnload } from "@luna/core";
 import { getPlaybackInfo, ipcRenderer, MediaItem, PlayState, Shortcut } from "@luna/lib";
 import React from "react";
 
+import { detectAutoCues } from "./autoCues";
 import {
 	addMarker,
 	clearSlot,
@@ -351,6 +352,25 @@ function clearCue(slot: number) {
 function addMarkerAtPlayhead() {
 	if (trackId === undefined || duration <= 0) return false;
 	saveMarks(trackId, addMarker(marksFor(trackId), livePosition()));
+	return true;
+}
+
+/**
+ * Add an automatic marker at the first quiet-intro drop detected from the cached waveform.
+ * Returns false (key falls through) when the track has no cached shape or no such drop, or
+ * when a `drop` marker already sits on the detected spot.
+ */
+function autoMarkDrop(): boolean {
+	if (trackId === undefined || duration <= 0) return false;
+	const packed = peaksStore.tracks[trackId];
+	if (packed === undefined) return false;
+	const cue = detectAutoCues(unpackPeaks(packed), duration)[0];
+	if (cue === undefined) return false;
+	const marks = marksFor(trackId);
+	if (marks.markers.some((marker) => marker.label === cue.label && Math.abs(marker.time - cue.time) < 0.5)) return false;
+	saveMarks(trackId, addMarker(marks, cue.time, cue.label));
+	trace.log(`auto drop ${trackId}: ${formatTime(cue.time)}`);
+	requestDraw();
 	return true;
 }
 
@@ -1609,6 +1629,12 @@ function registerShortcuts() {
 		keys: "M",
 		label: "Add a marker at the playhead",
 		action: () => (settings.hotkeys ? addMarkerAtPlayhead() : false),
+	});
+	Shortcut.register(unloads, {
+		id: "waveform-seekbar.auto.drop",
+		keys: "D",
+		label: "Add a marker at the detected drop",
+		action: () => (settings.hotkeys ? autoMarkDrop() : false),
 	});
 	Shortcut.register(unloads, {
 		id: "waveform-seekbar.zoom.reset",
