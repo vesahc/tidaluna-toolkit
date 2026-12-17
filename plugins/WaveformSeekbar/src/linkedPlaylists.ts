@@ -34,6 +34,8 @@ const membership = new Map<string, Set<string>>();
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 let chain: Promise<void> = Promise.resolve();
+/** Track ids edited by the user since the last queued sync (candidates for date-added refreshes). */
+const touched = new Set<string>();
 
 function notify(): void {
 	for (const listener of [...listeners]) listener();
@@ -63,8 +65,9 @@ export function scopeIdsFor(viewId?: string): ReadonlySet<string> | undefined {
 	return ids === undefined ? undefined : new Set(ids);
 }
 
-/** Queue a debounced reconcile pass; a no-op while nothing is linked. */
-export function scheduleLinkedSync(delay = 600): void {
+/** Queue a debounced reconcile pass; a no-op while nothing is linked. `trackIds` are the tracks just edited. */
+export function scheduleLinkedSync(delay = 600, trackIds?: Iterable<string>): void {
+	if (trackIds !== undefined) for (const id of trackIds) touched.add(String(id));
 	if (getLinks().length === 0) return;
 	if (timer !== undefined) clearTimeout(timer);
 	timer = setTimeout(() => {
@@ -82,9 +85,16 @@ export function syncLinkedPlaylists(): Promise<void> {
 	return enqueue(true);
 }
 
+function takeTouched(): ReadonlySet<string> {
+	const snapshot = new Set(touched);
+	touched.clear();
+	return snapshot;
+}
+
 function enqueue(announce: boolean): Promise<void> {
+	const edited = takeTouched();
 	chain = chain
-		.then(() => syncAllLinks(announce))
+		.then(() => syncAllLinks(announce, edited))
 		.catch((err: unknown) => {
 			trace.warn.withContext("linkedPlaylists")(err);
 			status = { text: `Linked playlist: ${errorText(err)}`, error: true };
@@ -93,7 +103,7 @@ function enqueue(announce: boolean): Promise<void> {
 	return chain;
 }
 
-async function syncAllLinks(announce: boolean): Promise<void> {
+async function syncAllLinks(announce: boolean, edited: ReadonlySet<string>): Promise<void> {
 	const links = getLinks();
 	if (links.length === 0) {
 		if (status !== undefined) {
@@ -106,11 +116,12 @@ async function syncAllLinks(announce: boolean): Promise<void> {
 	const failures: string[] = [];
 	for (const link of links) {
 		try {
-			const result = await syncOneLink(link);
-			if (result.added > 0 || result.removed > 0) {
+			const result = await syncOneLink(link, edited);
+			if (result.added > 0 || result.removed > 0 || result.refreshed > 0) {
 				const bits: string[] = [];
 				if (result.added > 0) bits.push(`+${result.added} added`);
 				if (result.removed > 0) bits.push(`−${result.removed} removed`);
+				if (result.refreshed > 0) bits.push(`↻${result.refreshed} date refreshed`);
 				changes.push(`“${link.title}”: ${bits.join(", ")}`);
 			}
 			if (result.failed.length > 0) {
@@ -139,13 +150,13 @@ async function syncAllLinks(announce: boolean): Promise<void> {
 	notify();
 }
 
-async function syncOneLink(link: PlaylistLink): Promise<{ added: number; removed: number; failed: string[] }> {
+async function syncOneLink(link: PlaylistLink, edited: ReadonlySet<string>): Promise<{ added: number; removed: number; refreshed: number; failed: string[] }> {
 	const scope = scopeTrackIds(marksStore.tracks, metaStore.tracks, viewsStore.views, link.viewId);
 	// The linked view was deleted: leave its playlist as it is (copy the current entries for badges)
 	const entries = await playlistEntries(link.uuid);
 	if (scope === undefined) {
 		membership.set(link.uuid, new Set(entries.map((entry) => entry.trackId)));
-		return { added: 0, removed: 0, failed: [] };
+		return { added: 0, removed: 0, refreshed: 0, failed: [] };
 	}
 	let current = entries;
 	let removed = 0;
@@ -158,6 +169,21 @@ async function syncOneLink(link: PlaylistLink): Promise<{ added: number; removed
 			removed = drop.length;
 		}
 	}
+	// Date-added refresh: remove the existing entry of tracks just marked so the add below stamps today
+	let refreshed = 0;
+	const bumped = new Set<string>();
+	if (link.bumpOnMark) {
+		const scopeIds = new Set(scope);
+		const bumpIds = new Set([...edited].filter((id) => scopeIds.has(id)));
+		const bumpEntries = current.filter((entry) => bumpIds.has(entry.trackId));
+		if (bumpEntries.length > 0) {
+			await removeTracksFromPlaylist(link.uuid, bumpEntries);
+			const bumpedEntries = new Set(bumpEntries.map((entry) => entry.itemId));
+			for (const entry of bumpEntries) bumped.add(entry.trackId);
+			current = current.filter((entry) => !bumpedEntries.has(entry.itemId));
+			refreshed = bumped.size;
+		}
+	}
 	const toAdd = missingTrackIds(
 		current.map((entry) => entry.trackId),
 		scope,
@@ -166,7 +192,7 @@ async function syncOneLink(link: PlaylistLink): Promise<{ added: number; removed
 	const next = new Set(current.map((entry) => entry.trackId));
 	for (const id of added) next.add(id);
 	membership.set(link.uuid, next);
-	return { added: added.length, removed, failed };
+	return { added: added.filter((id) => !bumped.has(id)).length, removed, refreshed, failed };
 }
 
 /** Add tracks; if the batch is rejected (e.g. one unavailable track), retry one by one and report the failures. */
@@ -195,7 +221,11 @@ async function addResilient(uuid: string, ids: string[], positionBefore: string 
 }
 
 /** Link (or retarget) a scope to a playlist; existing marked tracks are backfilled right away. */
-export function linkPlaylist(viewId: string | undefined, target: { uuid: string; title: string }, options?: Partial<Pick<PlaylistLink, "removeUnmarked" | "appendTop">>): void {
+export function linkPlaylist(
+	viewId: string | undefined,
+	target: { uuid: string; title: string },
+	options?: Partial<Pick<PlaylistLink, "removeUnmarked" | "appendTop" | "bumpOnMark">>,
+): void {
 	const existing = findLink(getLinks(), viewId);
 	const link: PlaylistLink = {
 		...(viewId !== undefined ? { viewId } : {}),
@@ -203,6 +233,7 @@ export function linkPlaylist(viewId: string | undefined, target: { uuid: string;
 		title: target.title,
 		removeUnmarked: options?.removeUnmarked ?? existing?.removeUnmarked ?? false,
 		appendTop: options?.appendTop ?? existing?.appendTop ?? false,
+		bumpOnMark: options?.bumpOnMark ?? existing?.bumpOnMark ?? false,
 	};
 	linksStore.links = upsertLink(getLinks(), link);
 	membership.delete(target.uuid);
@@ -210,7 +241,7 @@ export function linkPlaylist(viewId: string | undefined, target: { uuid: string;
 	notify();
 }
 
-export function updateLinkOptions(viewId: string | undefined, options: Partial<Pick<PlaylistLink, "removeUnmarked" | "appendTop">>): void {
+export function updateLinkOptions(viewId: string | undefined, options: Partial<Pick<PlaylistLink, "removeUnmarked" | "appendTop" | "bumpOnMark">>): void {
 	const existing = findLink(getLinks(), viewId);
 	if (existing === undefined) return;
 	linksStore.links = upsertLink(getLinks(), { ...existing, ...options });

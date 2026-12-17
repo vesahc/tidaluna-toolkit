@@ -253,7 +253,7 @@ function saveMarks(id: string, next: TrackMarks, pushUndo = true) {
 	metaStore.tracks[id] = { ...prev, ...patch };
 	if (id === trackId && settings.showMarkedTracks !== false) void enrichMeta(id, currentItem);
 	notifyMarksChanged();
-	scheduleLinkedSync();
+	scheduleLinkedSync(600, [id]);
 	requestDraw();
 }
 
@@ -308,7 +308,7 @@ function undoMarks(): boolean {
 	if (entry === undefined) return false;
 	marksStore.tracks[entry.trackId] = entry.marks;
 	notifyMarksChanged();
-	scheduleLinkedSync();
+	scheduleLinkedSync(600, [entry.trackId]);
 	requestDraw();
 	return true;
 }

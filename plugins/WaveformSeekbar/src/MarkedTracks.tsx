@@ -654,7 +654,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 			const changedMeta = Object.keys(merged.meta).length > 0;
 			if (changedMarks) {
 				marksStore.tracks = { ...marksStore.tracks, ...merged.marks };
-				scheduleLinkedSync();
+				scheduleLinkedSync(600, Object.keys(merged.marks));
 			}
 			if (changedMeta) {
 				metaStore.tracks = { ...metaStore.tracks, ...merged.meta };
@@ -734,7 +734,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 			}
 			if (upd.links !== undefined) linksStore.links = normalizeLinks(upd.links);
 			notifyMarksChanged();
-			scheduleLinkedSync();
+			scheduleLinkedSync(600, Object.keys(upd.marks));
 			setBackupStatus({ text: `Restored ${file.name}: ${upd.replacedMarks} replaced, ${upd.addedMarks} added track${upd.addedMarks === 1 ? "" : "s"}, ${upd.viewsCount} view${upd.viewsCount === 1 ? "" : "s"} merged${upd.links !== undefined ? ", linked playlists applied" : ""}${upd.settings !== undefined ? ", settings applied" : ""}.` });
 		} catch (err) {
 			setBackupStatus({ text: err instanceof Error && err.message !== "" ? err.message : "Restore failed.", error: true });

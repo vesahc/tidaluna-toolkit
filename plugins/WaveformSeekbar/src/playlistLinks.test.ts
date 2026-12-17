@@ -18,21 +18,21 @@ test("normalizeLinks keeps valid links, dedupes scopes and playlists, fills defa
 	const links = normalizeLinks([
 		{ uuid: "a", title: "One" },
 		{ uuid: "a", title: "Dup uuid" },
-		{ uuid: "b", title: "  ", viewId: "v1", removeUnmarked: false, appendTop: true },
+		{ uuid: "b", title: "  ", viewId: "v1", removeUnmarked: false, appendTop: true, bumpOnMark: true },
 		{ uuid: "c", viewId: "v1", title: "Dup scope" },
 		{ uuid: 5, title: "bad" },
 		null,
 	]);
 	assert.deepEqual(links, [
-		{ uuid: "a", title: "One", removeUnmarked: true, appendTop: false },
-		{ uuid: "b", title: "Untitled playlist", viewId: "v1", removeUnmarked: false, appendTop: true },
+		{ uuid: "a", title: "One", removeUnmarked: true, appendTop: false, bumpOnMark: false },
+		{ uuid: "b", title: "Untitled playlist", viewId: "v1", removeUnmarked: false, appendTop: true, bumpOnMark: true },
 	]);
 	assert.deepEqual(normalizeLinks("junk"), []);
 });
 
 test("findLink / upsertLink / removeLink work by scope and keep playlists unique", () => {
-	const all = { uuid: "a", title: "All", removeUnmarked: true, appendTop: false };
-	const view = { uuid: "b", title: "Drums", viewId: "v1", removeUnmarked: true, appendTop: false };
+	const all = { uuid: "a", title: "All", removeUnmarked: true, appendTop: false, bumpOnMark: false };
+	const view = { uuid: "b", title: "Drums", viewId: "v1", removeUnmarked: true, appendTop: false, bumpOnMark: false };
 	let links = [all];
 	assert.equal(findLink(links, undefined)?.uuid, "a");
 	assert.equal(findLink(links, "v1"), undefined);

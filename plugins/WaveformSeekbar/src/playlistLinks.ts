@@ -14,6 +14,8 @@ export interface PlaylistLink {
 	removeUnmarked: boolean;
 	/** Add new tracks to the top of the playlist instead of the end. */
 	appendTop: boolean;
+	/** On a mark/cue/loop edit, remove + re-add a track already in the playlist so its date added updates. */
+	bumpOnMark: boolean;
 }
 
 export interface PlaylistEntryLike {
@@ -57,6 +59,7 @@ export function normalizeLinks(raw: unknown): PlaylistLink[] {
 			title,
 			removeUnmarked: rec.removeUnmarked !== false,
 			appendTop: rec.appendTop === true,
+			bumpOnMark: rec.bumpOnMark === true,
 		});
 	}
 	return out;

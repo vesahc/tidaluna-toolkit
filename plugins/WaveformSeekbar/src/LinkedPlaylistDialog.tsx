@@ -188,6 +188,10 @@ export const LinkedPlaylistDialog: React.FC<LinkedPlaylistDialogProps> = ({ view
 							<input type="checkbox" checked={current.appendTop} onChange={(event) => { updateLinkOptions(viewId, { appendTop: event.target.checked }); onChanged?.(); }} />
 							Add new tracks to the top of the playlist (off = at the end)
 						</label>
+						<label style={styles.checkboxRow}>
+							<input type="checkbox" checked={current.bumpOnMark} onChange={(event) => { updateLinkOptions(viewId, { bumpOnMark: event.target.checked }); onChanged?.(); }} />
+							When a track already in the playlist is marked, move it to the {current.appendTop ? "top" : "end"} so its date added updates
+						</label>
 						<div style={styles.row}>
 							<button
 								type="button"
