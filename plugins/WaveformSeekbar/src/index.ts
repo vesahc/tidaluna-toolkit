@@ -8,6 +8,7 @@ import {
 	emptyMarks,
 	formatTime,
 	getSlot,
+	getSlotLabel,
 	hasMarks,
 	moveMarker,
 	nearestMark,
@@ -20,6 +21,7 @@ import {
 	removeMarkerAt,
 	setMarkerLabel,
 	setSlot,
+	setSlotLabel,
 	slotForKey,
 	keyForSlot,
 	type MarkTarget,
@@ -284,6 +286,13 @@ function setTrackTags(id: string, tags: string[]): void {
 	notifyMarksChanged();
 }
 
+/** Rename a hot cue's label from the Marked tracks page; goes through saveMarks so undo covers it. */
+function setTrackCueLabel(id: string, slot: number, label: string | undefined): void {
+	const marks = marksFor(id);
+	const next = setSlotLabel(marks, slot, label);
+	if (next !== marks) saveMarks(id, next);
+}
+
 /** Rename a marker's label from the Marked tracks page; goes through saveMarks so undo covers it. */
 function setTrackMarkerLabel(id: string, markerIndex: number, label: string | undefined): void {
 	const marks = marksFor(id);
@@ -389,7 +398,12 @@ function glyphsFor(): MarkerGlyph[] {
 	const marks = marksFor(trackId);
 	const glyphs: MarkerGlyph[] = [];
 	marks.slots.forEach((time, i) => {
-		if (time !== null) glyphs.push({ slot: i + 1, frac: time / duration });
+		if (time !== null) {
+			const glyph: MarkerGlyph = { slot: i + 1, frac: time / duration };
+			const label = getSlotLabel(marks, i + 1);
+			if (label !== undefined) glyph.label = label;
+			glyphs.push(glyph);
+		}
 	});
 	// Every M marker gets a running badge (M1, M2, ... in time order) so it reads as a
 	// marker at a glance, distinct from the numbered hot cue slots; its own label shows on
@@ -918,9 +932,9 @@ function draggedGlyphs(): MarkerGlyph[] {
 	return glyphs;
 }
 
-/** Open label editor for M markers (hot cues have no labels): a small input over the rail. */
+/** Open label editor for a hot cue or marker: a small input over the rail. */
 let labelEditor: HTMLInputElement | undefined;
-let labelEditorMarker: number | undefined;
+let labelEditorTarget: { slot?: number; markerIndex?: number } | undefined;
 /** Shared datalist of existing marker labels, so renaming reuses earlier spellings. */
 let labelPool: HTMLDataListElement | undefined;
 const LABEL_POOL_ID = "waveform-seekbar-marker-label-pool";
@@ -928,27 +942,30 @@ const LABEL_POOL_ID = "waveform-seekbar-marker-label-pool";
 /** Close the label editor; `commit` saves the typed label, otherwise it is discarded. */
 function closeLabelEditor(commit: boolean) {
 	const input = labelEditor;
-	const markerIndex = labelEditorMarker;
+	const target = labelEditorTarget;
 	const id = trackId;
 	labelEditor = undefined;
-	labelEditorMarker = undefined;
+	labelEditorTarget = undefined;
 	labelPool?.remove();
 	labelPool = undefined;
 	if (input === undefined) return;
 	const value = input.value;
 	input.remove();
-	if (commit && markerIndex !== undefined && id !== undefined) {
+	if (commit && target !== undefined && id !== undefined) {
 		const marks = marksFor(id);
-		if (markerIndex >= 0 && markerIndex < marks.markers.length) {
-			const next = setMarkerLabel(marks, markerIndex, value);
-			if (next !== marks) saveMarks(id, next);
-		}
+		const next =
+			target.slot !== undefined
+				? setSlotLabel(marks, target.slot, value)
+				: target.markerIndex !== undefined && target.markerIndex >= 0 && target.markerIndex < marks.markers.length
+					? setMarkerLabel(marks, target.markerIndex, value)
+					: marks;
+		if (next !== marks) saveMarks(id, next);
 	}
 	requestDraw();
 }
 
 function openLabelEditor(glyph: MarkerGlyph) {
-	if (glyph.markerIndex === undefined || rail === undefined) return;
+	if ((glyph.markerIndex === undefined && glyph.slot === undefined) || rail === undefined) return;
 	closeLabelEditor(false);
 	const rect = rail.getBoundingClientRect();
 	const x = rect.left + waveLeft + viewFrac(viewport, glyph.frac) * waveWidth;
@@ -957,7 +974,7 @@ function openLabelEditor(glyph: MarkerGlyph) {
 	input.type = "text";
 	input.maxLength = 32;
 	input.value = glyph.label ?? "";
-	input.placeholder = "Marker label";
+	input.placeholder = "Cue or marker label";
 	input.spellcheck = false;
 	const left = Math.min(Math.max(8, x - width / 2), Math.max(8, innerWidth - width - 8));
 	const above = rect.top - 26;
@@ -980,7 +997,7 @@ function openLabelEditor(glyph: MarkerGlyph) {
 	} as Partial<CSSStyleDeclaration>);
 	document.body.appendChild(input);
 	labelEditor = input;
-	labelEditorMarker = glyph.markerIndex;
+	labelEditorTarget = glyph.slot !== undefined ? { slot: glyph.slot } : { markerIndex: glyph.markerIndex };
 	// Suggest labels already used on other markers (autocomplete while typing)
 	const pool = document.createElement("datalist");
 	pool.id = LABEL_POOL_ID;
@@ -1035,8 +1052,8 @@ function onPointerDown(event: PointerEvent) {
 		event.preventDefault();
 		event.stopPropagation();
 		if (doubleClick) {
-			// Double-clicking a marker opens its label editor; hot cues have no labels
-			if (glyph.markerIndex !== undefined) openLabelEditor(glyph);
+			// Double-clicking a hot cue or marker opens its label editor
+			openLabelEditor(glyph);
 			return;
 		}
 		rail?.setPointerCapture(event.pointerId);
@@ -1363,7 +1380,14 @@ registerShortcuts();
 
 // #region Marked tracks page
 
-initMarkedTracksPage(unloads, { onPlay: playMarkedTrack, onClear: clearTrackMarks, onSetTags: setTrackTags, onSetLabel: setTrackMarkerLabel, onPromote: promoteTrackMarkers });
+initMarkedTracksPage(unloads, {
+	onPlay: playMarkedTrack,
+	onClear: clearTrackMarks,
+	onSetTags: setTrackTags,
+	onSetLabel: setTrackMarkerLabel,
+	onSetCueLabel: setTrackCueLabel,
+	onPromote: promoteTrackMarkers,
+});
 
 // #endregion
 
