@@ -11,6 +11,8 @@ import {
 	exportM3U,
 	exportRekordboxXml,
 	fileNameDate,
+	mergeCueSet,
+	parseExportSet,
 	PRODUCT_VERSION,
 	renderExport,
 	renderZip,
@@ -205,6 +207,67 @@ test("PRODUCT_VERSION stays in sync with the plugin package.json", () => {
 const u16 = (bytes: Uint8Array, at: number) => bytes[at]! | (bytes[at + 1]! << 8);
 const u32 = (bytes: Uint8Array, at: number) => (bytes[at]! | (bytes[at + 1]! << 8) | (bytes[at + 2]! << 16) | (bytes[at + 3]! << 24)) >>> 0;
 const ascii = (bytes: Uint8Array, at: number, len: number) => new TextDecoder().decode(bytes.subarray(at, at + len));
+
+test("parseExportSet validates JSON, format and version and sanitises tracks", () => {
+	assert.deepEqual(parseExportSet("not json"), { ok: false, error: "That file is not valid JSON." });
+	assert.equal(parseExportSet(JSON.stringify({ format: "other", version: 1, tracks: [] })).ok, false);
+	assert.equal(parseExportSet(JSON.stringify({ format: "tidaluna-cue-set", version: 2, tracks: [] })).ok, false);
+	assert.equal(parseExportSet(JSON.stringify({ format: "tidaluna-cue-set", version: 1 })).ok, false, "missing tracks");
+	const parsed = parseExportSet(
+		JSON.stringify({
+			format: "tidaluna-cue-set",
+			version: 1,
+			exportedAt: "2026-01-01T00:00:00.000Z",
+			tracks: [
+				{ id: "1", title: " Keep ", hotCues: { "1": 5.5, "10": -2, "11": 3, bad: 1 }, hotCueLabels: { "1": " drop ", "10": "orphan", "2": "no cue" }, markers: [{ time: 9, label: "x" }, { time: "no" }, { time: 3 }], tags: [" a ", "A", 2], artist: "X", musicalKey: "Am" },
+				{ id: "" },
+				null,
+			],
+		}),
+	);
+	assert.ok(parsed.ok);
+	if (!parsed.ok) return;
+	assert.equal(parsed.skipped, 2);
+	assert.equal(parsed.doc.tracks.length, 1);
+	const track = parsed.doc.tracks[0]!;
+	assert.equal(track.title, "Keep");
+	assert.deepEqual(track.hotCues, { "1": 5.5 });
+	assert.deepEqual(track.hotCueLabels, { "1": "drop" });
+	assert.deepEqual(track.markers, [{ time: 3 }, { time: 9, label: "x" }]);
+	assert.deepEqual(track.tags, ["a", "A"]);
+});
+
+test("mergeCueSet replaces marks, fills missing meta, unions tags and reports counts", () => {
+	const set = doc([
+		row({ id: "1", title: "Imported title", tags: ["new", "Drums"], musicalKey: "Am" }),
+		row({ id: "2", title: "Second" }),
+	]);
+	const existingMarks = { "1": { slots: [1, null, null, null, null, null, null, null, null, null], markers: [] } };
+	const existingMeta = { "1": { title: "Local title", tags: ["old"], updatedAt: 5 } };
+	const now = 1000;
+	const merged = mergeCueSet(existingMarks, existingMeta, set, now);
+	assert.equal(merged.added, 1);
+	assert.equal(merged.updated, 1);
+	assert.equal(merged.unchanged, 0);
+	assert.deepEqual(Object.keys(merged.marks).sort(), ["1", "2"]);
+	// Track 1: imported marks replace local ones, labels survive, meta keeps local title, unions tags, keeps updatedAt bumped
+	assert.deepEqual(merged.marks["1"]!.slots, [0, null, null, null, null, null, null, null, null, 240.5]);
+	assert.deepEqual(merged.marks["1"]!.markers, [{ time: 65.5, label: "intro" }]);
+	assert.equal(merged.meta["1"]!.title, "Local title");
+	assert.deepEqual(merged.meta["1"]!.tags, ["old", "new", "Drums"]);
+	assert.equal(merged.meta["1"]!.updatedAt, now);
+	assert.equal(merged.meta["1"]!.addedAt, now);
+	assert.equal(merged.meta["2"]!.title, "Second");
+	assert.equal(merged.meta["2"]!.key, "A");
+	assert.equal(merged.meta["2"]!.keyScale, "MINOR");
+	// Re-importing the same set is a no-op (no timestamp churn)
+	const again = mergeCueSet({ ...existingMarks, ...merged.marks }, { ...existingMeta, ...merged.meta }, set, 2000);
+	assert.equal(again.added, 0);
+	assert.equal(again.updated, 0);
+	assert.equal(again.unchanged, 2);
+	assert.deepEqual(again.marks, {});
+	assert.deepEqual(again.meta, {});
+});
 
 test("renderZip writes a readable store-only archive with all four formats", () => {
 	const date = new Date(2026, 11, 16, 12, 0, 0);

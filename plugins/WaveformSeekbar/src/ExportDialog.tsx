@@ -178,7 +178,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ rows, onClose }) => 
 						</div>
 					))}
 				</div>
-				<div style={styles.hint}>Files are saved locally by TIDAL's download folder setting. Cue-set import comes with sharing (#10).</div>
+				<div style={styles.hint}>Files are saved locally by TIDAL's download folder setting. Import a cue-set JSON from the Marked tracks page (`Import cue set…`).</div>
 			</div>
 		</div>
 	);

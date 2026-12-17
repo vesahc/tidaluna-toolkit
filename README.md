@@ -89,7 +89,13 @@ and **hot cues** per track.
     and markers become memory cues (`Num="-1"`). Cue positions only — no audio `Location`,
     since the audio lives on TIDAL.
   Files are named `cue-set-track-<id>-<date>.<ext>` for one track or
-  `cue-set-<n>-tracks-<date>.<ext>` for a list. Importing cue sets is tracked in #10.
+  `cue-set-<n>-tracks-<date>.<ext>` for a list.
+- **Import cue sets** — `Import cue set…` in the Marked tracks action bar reads a cue-set
+  JSON file (the canonical format above). For every track in the file its hot cues and
+  markers replace the local ones (labels included); metadata only fills fields that are
+  missing locally and tags are unioned (existing tags survive). Unknown format/version is
+  refused with a message; invalid tracks are skipped and reported. The status line shows
+  `N new, M updated, K unchanged, J skipped`; imported edits are not pushed onto the undo stack.
 - **Click/drag to seek** — drag across the rail (or the gaps between controls) to scrubs
   the fill and fires a single `PlayState.seek` on release.
 - **Wheel zoom** — scroll the wheel over the rail to zoom around the pointer (up to 50×
@@ -163,7 +169,8 @@ peaks are keyed by TIDAL track ID, views are a list:
 
 Cues and markers live only on this machine/profile; they survive TIDAL updates and
 plugin reinstalls, not clearing TIDAL's site data. Export is in the Marked tracks page
-(JSON, M3U, chapters, Rekordbox XML); importing cue sets is on the roadmap (#10).
+(JSON, M3U, chapters, Rekordbox XML, ZIP) and cue sets can be imported back from JSON in the
+Marked tracks page.
 
 ## Development
 
