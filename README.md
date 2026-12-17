@@ -103,6 +103,16 @@ and **hot cues** per track.
   track ids, merge views by id (same id replaced, new ones appended) and re-apply the saved
   settings; tracks and views that only exist locally are kept. Status line reports
   `N replaced, M added tracks, K views merged`.
+- **Waveform cache maintenance** — in the `Data ▾` menu, `Clear waveform cache…` shows how
+  many waveforms are cached (unmarked vs marked) and lets you clear either the unmarked
+  tracks' entries or all of them, with a confirmation dialog. `Regenerate waveforms…` shows
+  the counts and offers three scopes: `Regenerate missing` (marked tracks with no cached
+  waveform yet — just computes them), `Regenerate marked` (drops and recomputes every
+  marked track) and `Regenerate all cached` (drops and recomputes every cached waveform,
+  marked and unmarked). Runs go one track at a time with a `processed / total` counter and a
+  `Cancel` button (stops after the current track; need **Show waveform** on). The cache
+  holds up to 3000 tracks and evicts the oldest unmarked entries first — a track with hot
+  cues or markers is never evicted to make room.
 - **Click/drag to seek** — drag across the rail (or the gaps between controls) to scrubs
   the fill and fires a single `PlayState.seek` on release.
 - **Wheel zoom** — scroll the wheel over the rail to zoom around the pointer (up to 50×
@@ -172,7 +182,7 @@ peaks are keyed by TIDAL track ID, views are a list:
 - `WaveformSeekbar.marks` — `{ tracks: { [trackId]: { slots: (number|null)[10], markers: { time, label? }[], slotLabels?: (string|null)[10] } } }` (`slotLabels` only present while some hot cue has a label)
 - `WaveformSeekbar.meta` — `{ tracks: { [trackId]: { title?, artist?, duration?, key?, keyScale?, bpm?, genre?, publishedAt?, addedAt?, updatedAt?, resolvedAt?, tags? } } }`, cached for the Marked tracks list when marks are saved; key/BPM from TIDAL's track payload, genre from TIDAL's OpenAPI v2 `genres` relationship (falling back to the album genre). Entries without `resolvedAt` are resolved lazily from TIDAL.
 - `WaveformSeekbar.views` — `{ views: { id, name, query, sort, direction, pinned? }[] }` (saved dynamic views for the Marked tracks page; `pinned` holds track ids pinned into a view)
-- `WaveformSeekbar.peaks.v2` — `{ tracks: { [trackId]: <base64 of 1200 quantised buckets> } }` (LRU-capped at 3000 tracks)
+- `WaveformSeekbar.peaks.v2` — `{ tracks: { [trackId]: <base64 of 1200 quantised buckets> }, order: string[] }` (capped at 3000 tracks; `order` is oldest-first and the trimmer skips tracks that have marks)
 
 Cues and markers live only on this machine/profile; they survive TIDAL updates and
 plugin reinstalls, not clearing TIDAL's site data. Export is in the Marked tracks page
