@@ -31,6 +31,7 @@ import {
 import { peaksFromAudio } from "./decode";
 import { fetchTrackGenresV2 } from "./genres";
 import { resolveDigitChord } from "./keys";
+import { alignLift, extendLeftEdge } from "./layout";
 import { scheduleLinkedSync } from "./linkedPlaylists";
 import { marksStore, metaStore, notifyMarksChanged } from "./marksStore";
 import { initMarkedTracksPage, setMarkedTracksPageVisible } from "./markedTracksPage";
@@ -51,6 +52,8 @@ export const unloads = new Set<LunaUnload>();
 const PEAKS_N = PEAK_BUCKETS;
 /** When the rail can't find the footer/progress bar it retries this often (ms). */
 const LOOKUP_INTERVAL_MS = 500;
+/** Gap (px) between the track info block and a rail extended left of its row. */
+const EXTEND_LEFT_GAP_PX = 8;
 
 // #region Track state
 
@@ -645,12 +648,32 @@ function seekbarRow(footer: HTMLElement, bar: HTMLElement): HTMLElement | undefi
 // TIDAL's own seekbar visuals (the grey track and the white fill it grows) are hidden while
 // the rail is showing, so the played waveform replaces them instead of sitting on top of it.
 const hiddenStock = new Map<HTMLElement, string>();
+/** TIDAL's time labels hidden while the extended rail draws its own at the ends. */
+let hiddenTimes: HTMLElement[] = [];
 function hideStock(els: HTMLElement[]) {
 	for (const el of els) {
 		if (hiddenStock.has(el)) continue;
 		hiddenStock.set(el, el.style.visibility);
 		el.style.visibility = "hidden";
 	}
+}
+/** Restore only these elements (back to stock) and forget them, leaving the rest hidden. */
+function unhideStock(els: HTMLElement[]) {
+	for (const el of els) {
+		const visibility = hiddenStock.get(el);
+		if (visibility === undefined) continue;
+		el.style.visibility = visibility;
+		hiddenStock.delete(el);
+	}
+}
+/** Lowest on-screen edge of an element and its visible descendants (children can overflow the box). */
+function lowestBottom(el: HTMLElement): number {
+	let bottom = el.getBoundingClientRect().bottom;
+	for (const kid of el.querySelectorAll<HTMLElement>("*")) {
+		const r = kid.getBoundingClientRect();
+		if (r.width > 0 && r.height > 0 && r.bottom > bottom) bottom = r.bottom;
+	}
+	return bottom;
 }
 function restoreStock() {
 	for (const [el, visibility] of hiddenStock) el.style.visibility = visibility;
@@ -693,6 +716,8 @@ interface ShiftState {
 let controlsShift: ShiftState | undefined;
 /** Separate shift for the compact (now-playing) layout, which moves its playback row down. */
 let compactShift: ShiftState | undefined;
+/** Shift on the right-side utility row (thumbs, queue, sound output, volume, compact mode). */
+let utilityShift: ShiftState | undefined;
 function applyShift(state: ShiftState | undefined, el: HTMLElement, extra: number, down = false): ShiftState {
 	if (state !== undefined && state.el !== el) restoreShift(state);
 	if (state === undefined || state.el !== el) state = { el, shift: 0, suffix: "" };
@@ -749,6 +774,7 @@ function ensureRail(): HTMLCanvasElement {
 		restoreStock();
 		controlsShift = restoreShift(controlsShift);
 		compactShift = restoreShift(compactShift);
+		utilityShift = restoreShift(utilityShift);
 	});
 	rail = canvas;
 	return canvas;
@@ -785,6 +811,7 @@ function layoutRail(): boolean {
 		restoreStock();
 		controlsShift = restoreShift(controlsShift);
 		compactShift = restoreShift(compactShift);
+		utilityShift = restoreShift(utilityShift);
 		return false;
 	}
 	hideStock(rect.els);
@@ -809,6 +836,7 @@ function layoutRail(): boolean {
 	if (mobileControls !== null) {
 		controlsShift = restoreShift(controlsShift);
 		compactShift = restoreShift(compactShift);
+		utilityShift = restoreShift(utilityShift);
 		const progressSection = mobileControls.querySelector('[class*="progressSection"]') as HTMLElement | null;
 		const progressInfo = mobileControls.querySelector('[class*="progressInfo"]') as HTMLElement | null;
 		const infoRow = mobileControls.querySelector('[class*="trackInfoRow"]') as HTMLElement | null;
@@ -830,6 +858,7 @@ function layoutRail(): boolean {
 		if (canvasTop < 2) canvasTop = 2;
 	} else if (compact) {
 		controlsShift = restoreShift(controlsShift);
+		utilityShift = restoreShift(utilityShift);
 		showOwnTimes = true;
 		const controls = bar.closest('[class*="compactControls"]') as HTMLElement | null;
 		const container = controls ?? (bar.parentElement?.parentElement ?? footer);
@@ -882,21 +911,67 @@ function layoutRail(): boolean {
 		waveWidth = rect.width;
 		// Waveform centred on the time labels / seekbar row
 		canvasTop = centreY - RAIL_HEIGHT / 2;
-		// Lift the playback controls row only as much as it needs to clear the rail top
-		const controlsEl = settings.liftControls
-			? (Array.from(section.children) as HTMLElement[]).find(
-					(child) => child !== row && !child.contains(bar) && child.getBoundingClientRect().height >= 24,
-				)
-			: undefined;
-		if (controlsEl !== undefined) {
+		// Lift the playback controls row: always enough to clear the rail by a little, never past the footer top
+		const controlsEl = (Array.from(section.children) as HTMLElement[]).find(
+			(child) => child !== row && !child.contains(bar) && child.getBoundingClientRect().height >= 24,
+		);
+		if (settings.liftControls && controlsEl !== undefined) {
 			const cr = controlsEl.getBoundingClientRect();
-			const needed = cr.bottom + 2 - canvasTop;
-			const room = cr.top - footerRect.top - 2;
-			const extra = Math.min(Math.max(0, Math.ceil(needed)), Math.max(0, room));
-			controlsShift = applyShift(controlsShift, controlsEl, extra);
+			const shift = controlsShift !== undefined && controlsShift.el === controlsEl ? controlsShift.shift : 0;
+			// Measure against TIDAL's own placement so the target is a total, not a per-frame delta
+			const unliftedTop = cr.top + shift;
+			const unliftedBottom = cr.bottom + shift;
+			const maxShift = Math.max(0, Math.floor(unliftedTop - footerRect.top - 2));
+			const clearance = Math.max(0, Math.ceil(unliftedBottom + 2 - canvasTop));
+			const target = Math.min(clearance + settings.liftBreathing, maxShift);
+			controlsShift = applyShift(controlsShift, controlsEl, target - shift);
 		} else {
 			// Lifting turned off: put TIDAL's playback controls back where they were
 			controlsShift = restoreShift(controlsShift);
+		}
+		// Line the right-side utility row (thumbs, queue, sound output, volume, compact mode,
+		// quality badge) up with the playback row and let the rail run under it in the freed
+		// space. Only lifts, never above the footer top; restored with the other shifts.
+		const utility = settings.liftRightControls ? (footer.querySelector('[class*="utilityContainer"]') as HTMLElement | null) : null;
+		let rightEdge = rowRect.right;
+		if (utility !== null && controlsEl !== undefined) {
+			const ur = utility.getBoundingClientRect();
+			if (ur.width > 0 && ur.height > 0) {
+				utilityShift = applyShift(utilityShift, utility, alignLift(ur, controlsEl.getBoundingClientRect(), footerRect.top + 2));
+				// Only widen past the row when everything in the utility row sits clear above the
+				// rail after the lift and there is real room on the right of the scrubber row
+				const after = utility.getBoundingClientRect();
+				const edge = Math.min(after.right, footerRect.right);
+				if (lowestBottom(utility) <= canvasTop - 2 && edge > rowRect.right + 24) rightEdge = edge;
+			} else {
+				utilityShift = restoreShift(utilityShift);
+			}
+		} else {
+			utilityShift = restoreShift(utilityShift);
+		}
+		// Optionally start the rail at the right edge of the track info block, filling the gap
+		// between the info block and the playback row (the widest info block left of the row wins)
+		let leftEdge = rowRect.left;
+		if (settings.extendLeft) {
+			let infoRight = -Infinity;
+			for (const info of Array.from(footer.querySelectorAll<HTMLElement>('[class*="trackInfo"]'))) {
+				const ir = info.getBoundingClientRect();
+				if (ir.width > 0 && ir.height > 0 && ir.right <= rowRect.left + 1 && ir.right > infoRight) infoRight = ir.right;
+			}
+			if (infoRight > -Infinity) leftEdge = extendLeftEdge(rowRect.left, infoRight, EXTEND_LEFT_GAP_PX);
+		}
+		if (rightEdge > rowRect.right + 24 || leftEdge < rowRect.left - 16) {
+			// TIDAL's time labels sit inside the old scrubber row; the widened rail draws its own at its ends
+			showOwnTimes = true;
+			canvasLeft = leftEdge;
+			canvasWidth = rightEdge - leftEdge;
+			waveLeft = 0;
+			waveWidth = canvasWidth;
+			for (const t of times) hideStock([t]);
+			hiddenTimes = times;
+		} else {
+			unhideStock(hiddenTimes);
+			hiddenTimes = [];
 		}
 		// Never spill past the footer bottom
 		const maxTop = footerRect.bottom - 2 - totalHeight;
@@ -905,6 +980,7 @@ function layoutRail(): boolean {
 	} else {
 		// Fallback: above the bar
 		compactShift = restoreShift(compactShift);
+		utilityShift = restoreShift(utilityShift);
 		waveWidth = rect.width;
 	}
 
@@ -1036,7 +1112,7 @@ function frame() {
 		needsDraw = true;
 	}
 	// React to settings toggles even while paused
-	const settingsKey = `${settings.enabled}|${settings.colorMode}|${settings.liftControls}`;
+	const settingsKey = `${settings.enabled}|${settings.colorMode}|${settings.liftControls}|${settings.liftBreathing}|${settings.liftRightControls}|${settings.extendLeft}`;
 	if (settingsKey !== lastSettingsKey) {
 		lastSettingsKey = settingsKey;
 		needsDraw = true;

@@ -6,6 +6,7 @@
 import type { TrackMarks, TrackMeta } from "./cues";
 import type { PlaylistLink } from "./playlistLinks";
 import type { PluginSettings } from "./settingsStore";
+import type { LiftBreathing } from "./layout";
 import type { SavedView } from "./views";
 
 export const BACKUP_FORMAT = "tidaluna-backup";
@@ -24,10 +25,12 @@ export function cleanSettings(raw: unknown): Partial<PluginSettings> | undefined
 	if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
 	const input = raw as Record<string, unknown>;
 	const out: Partial<PluginSettings> = {};
-	for (const key of ["enabled", "hotkeys", "liftControls", "showMarkedTracks", "zoom"] as const) {
+	for (const key of ["enabled", "hotkeys", "liftControls", "liftRightControls", "extendLeft", "showMarkedTracks", "zoom"] as const) {
 		if (typeof input[key] === "boolean") out[key] = input[key] as boolean;
 	}
 	if (input.colorMode === "power" || input.colorMode === "flat" || input.colorMode === "mono") out.colorMode = input.colorMode;
+	// Keep in step with LIFT_BREATHING_OPTIONS in layout.ts (type-only import keeps this module test-friendly)
+	if (typeof input.liftBreathing === "number" && [0, 4, 8, 12, 16].includes(input.liftBreathing)) out.liftBreathing = input.liftBreathing as LiftBreathing;
 	return Object.keys(out).length > 0 ? out : undefined;
 }
 
