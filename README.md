@@ -105,11 +105,14 @@ and **hot cues** per track.
   `N replaced, M added tracks, K views merged`.
 - **Waveform cache maintenance** — in the `Data ▾` menu, `Clear waveform cache…` shows how
   many waveforms are cached (unmarked vs marked) and lets you clear either the unmarked
-  tracks' entries or all of them, with a confirmation dialog. `Regenerate marked
-  waveforms` drops and recomputes the cached waveform of every marked track, one at a time,
-  with a `processed / total` counter and a `Cancel` button (stops after the current track;
-  needs **Show waveform** on). The cache holds up to 3000 tracks and evicts the oldest
-  unmarked entries first — a track with hot cues or markers is never evicted to make room.
+  tracks' entries or all of them, with a confirmation dialog. `Regenerate waveforms…` shows
+  the counts and offers three scopes: `Regenerate missing` (marked tracks with no cached
+  waveform yet — just computes them), `Regenerate marked` (drops and recomputes every
+  marked track) and `Regenerate all cached` (drops and recomputes every cached waveform,
+  marked and unmarked). Runs go one track at a time with a `processed / total` counter and a
+  `Cancel` button (stops after the current track; need **Show waveform** on). The cache
+  holds up to 3000 tracks and evicts the oldest unmarked entries first — a track with hot
+  cues or markers is never evicted to make room.
 - **Click/drag to seek** — drag across the rail (or the gaps between controls) to scrubs
   the fill and fires a single `PlayState.seek` on release.
 - **Wheel zoom** — scroll the wheel over the rail to zoom around the pointer (up to 50×

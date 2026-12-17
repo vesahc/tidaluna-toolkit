@@ -7,7 +7,7 @@ import { ReactiveStore } from "@luna/core";
 
 import { hasMarks, normalizeMarks } from "./cues";
 import { marksStore } from "./marksStore";
-import { PEAK_CACHE_LIMIT, peakCacheStats, peakIdsToClear, putPeak, type PeakCacheScope, type PeakCacheStats, type PeaksMap } from "./peakCache";
+import { PEAK_CACHE_LIMIT, peakCacheStats, peakIdsToClear, peakOrder, putPeak, type PeakCacheScope, type PeakCacheStats, type PeaksMap } from "./peakCache";
 
 export interface PeaksStore {
 	tracks: PeaksMap;
@@ -44,6 +44,16 @@ export function dropCachedPeaks(id: string): boolean {
 	peaksStore.tracks = tracks;
 	if (peaksStore.order !== undefined) peaksStore.order = peaksStore.order.filter((old) => old !== id);
 	return true;
+}
+
+/** Cached ids, least-recently-stored first. */
+export function cachedPeakIds(): string[] {
+	return peakOrder(peaksStore.tracks, peaksStore.order);
+}
+
+/** Which of the given track ids have no cached waveform. */
+export function missingPeakIds(ids: readonly string[]): string[] {
+	return ids.filter((id) => peaksStore.tracks[id] === undefined);
 }
 
 /** Remove cached waveforms — unmarked tracks only, or every track. Returns how many were removed. */

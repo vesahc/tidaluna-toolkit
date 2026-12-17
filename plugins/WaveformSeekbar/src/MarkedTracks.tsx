@@ -24,7 +24,7 @@ import { mergeCueSet, parseExportSet, rowsForExport } from "./exportSet";
 import { fetchTrackGenresV2 } from "./genres";
 import { marksStore, metaStore, notifyMarksChanged, subscribeMarks, viewsStore } from "./marksStore";
 import type { PeakCacheScope, PeakCacheStats } from "./peakCache";
-import { clearCachedPeaks, peakStats } from "./peaksStore";
+import { cachedPeakIds, clearCachedPeaks, missingPeakIds, peakStats } from "./peaksStore";
 import { settings } from "./settingsStore";
 import { notifySettingsChanged } from "./runtime";
 import { PlaylistDialog } from "./PlaylistDialog";
@@ -44,14 +44,17 @@ export interface MarkedTracksProps {
 	/** Turn a track's markers into hot cues, earliest first, filling the lowest free slots. */
 	onPromote: (id: string) => void;
 	/**
-	 * Drop and recompute cached waveforms for the given tracks, one at a time. `signal` stops
-	 * between tracks; `onProgress` reports finished/total.
+	 * Drop (unless `drop` is false) and recompute cached waveforms for the given tracks, one at
+	 * a time. `signal` stops between tracks; `onProgress` reports finished/total.
 	 */
 	onRegeneratePeaks: (
 		ids: string[],
-		options: { signal: AbortSignal; onProgress: (progress: { processed: number; total: number }) => void },
+		options: { signal: AbortSignal; drop?: boolean; onProgress: (progress: { processed: number; total: number }) => void },
 	) => Promise<{ processed: number; failed: number; cancelled: boolean }>;
 }
+
+/** Which tracks a "Regenerate waveforms…" run covers: missing marked, all marked, or all cached. */
+type PeakRegenScope = "missing" | "marked" | "cached";
 
 const mono = "JetBrains Mono, ui-monospace, monospace";
 const border = "rgba(128, 128, 128, 0.25)";
@@ -384,6 +387,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 	const [dataMenuOpen, setDataMenuOpen] = React.useState(false);
 	const dataMenuRef = React.useRef<HTMLDivElement | null>(null);
 	const [peakDialogOpen, setPeakDialogOpen] = React.useState(false);
+	const [regenDialogOpen, setRegenDialogOpen] = React.useState(false);
 	const [cacheStatus, setCacheStatus] = React.useState<{ text: string; error?: boolean } | undefined>(undefined);
 	const [regen, setRegen] = React.useState<{ processed: number; total: number } | undefined>(undefined);
 	const regenController = React.useRef<AbortController | undefined>(undefined);
@@ -511,14 +515,19 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 		setCacheStatus({ text: removed === 0 ? "No cached waveforms to clear." : `Cleared ${removed} cached waveform${removed === 1 ? "" : "s"}.` });
 	};
 
-	const regeneratePeaks = async () => {
+	const regeneratePeaks = async (scope: PeakRegenScope) => {
+		setRegenDialogOpen(false);
 		if (regen !== undefined) return;
 		if (!settings.enabled) {
 			setCacheStatus({ text: 'Turn on "Show waveform" in the plugin settings to regenerate waveforms.', error: true });
 			return;
 		}
-		const ids = allRows.map((row) => row.id);
-		if (ids.length === 0) return;
+		const markedIds = allRows.map((row) => row.id);
+		const ids = scope === "missing" ? missingPeakIds(markedIds) : scope === "marked" ? markedIds : cachedPeakIds();
+		if (ids.length === 0) {
+			setCacheStatus({ text: scope === "missing" ? "No missing marked waveforms to compute." : "No cached waveforms to regenerate." });
+			return;
+		}
 		const controller = new AbortController();
 		regenController.current = controller;
 		setDataMenuOpen(false);
@@ -527,13 +536,15 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 		try {
 			const result = await onRegeneratePeaks(ids, {
 				signal: controller.signal,
+				drop: scope !== "missing",
 				onProgress: (progress) => setRegen(progress),
 			});
 			const failed = result.failed > 0 ? `, ${result.failed} skipped or failed` : "";
+			const verb = scope === "missing" ? "Computed" : "Recomputed";
 			setCacheStatus({
 				text: result.cancelled
 					? `Stopped after ${result.processed} of ${ids.length} waveform${ids.length === 1 ? "" : "s"}${failed}.`
-					: `Recomputed ${result.processed - result.failed} waveform${result.processed - result.failed === 1 ? "" : "s"}${failed}.`,
+					: `${verb} ${result.processed - result.failed} waveform${result.processed - result.failed === 1 ? "" : "s"}${failed}.`,
 				error: result.failed > 0 && result.processed === result.failed,
 			});
 		} catch (err) {
@@ -746,8 +757,8 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 							<button type="button" role="menuitem" style={styles.menuItem} title="Clear cached waveforms for unmarked tracks or everything (marked tracks are counted separately)" onClick={() => { setDataMenuOpen(false); setPeakDialogOpen(true); }}>
 								Clear waveform cache…
 							</button>
-							<button type="button" role="menuitem" style={{ ...styles.menuItem, opacity: allRows.length === 0 || regen !== undefined ? 0.45 : 1 }} disabled={allRows.length === 0 || regen !== undefined} title={`Drop and recompute cached waveforms for all ${allRows.length} marked track${allRows.length === 1 ? "" : "s"}, one at a time`} onClick={() => void regeneratePeaks()}>
-								Regenerate marked waveforms
+							<button type="button" role="menuitem" style={{ ...styles.menuItem, opacity: regen !== undefined ? 0.45 : 1 }} disabled={regen !== undefined} title="Compute missing waveforms, or drop and recompute marked / all cached waveforms" onClick={() => { setDataMenuOpen(false); setRegenDialogOpen(true); }}>
+								Regenerate waveforms…
 							</button>
 						</div>
 					)}
@@ -1099,6 +1110,17 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 				/>
 			)}
 			{peakDialogOpen && <ClearPeaksDialog counts={peakStats()} onCancel={() => setPeakDialogOpen(false)} onClear={clearPeaks} />}
+			{regenDialogOpen && (
+				<RegeneratePeaksDialog
+					counts={{
+						markedTotal: allRows.length,
+						markedMissing: missingPeakIds(allRows.map((row) => row.id)).length,
+						cachedTotal: peakStats().total,
+					}}
+					onCancel={() => setRegenDialogOpen(false)}
+					onRegenerate={(scope) => void regeneratePeaks(scope)}
+				/>
+			)}
 			{playlistIds !== undefined && <PlaylistDialog ids={playlistIds} onClose={() => setPlaylistIds(undefined)} />}
 			{exportRows !== undefined && <ExportDialog rows={exportRows} onClose={() => setExportRows(undefined)} />}
 		</div>
@@ -1461,6 +1483,83 @@ const ClearPeaksDialog: React.FC<{ counts: PeakCacheStats; onCancel: () => void;
 					</button>
 					{clearButton("unmarked", "Clear unmarked", counts.unmarked)}
 					{clearButton("all", "Clear all", counts.total, true)}
+				</div>
+			</div>
+		</div>
+	);
+};
+
+interface RegenCounts {
+	/** Marked tracks on this machine (cached or not). */
+	markedTotal: number;
+	/** Marked tracks with no cached waveform. */
+	markedMissing: number;
+	/** Cached waveforms across all tracks, marked and unmarked. */
+	cachedTotal: number;
+}
+
+/** Choose what "Regenerate waveforms" covers, with the counts for each scope. */
+const RegeneratePeaksDialog: React.FC<{ counts: RegenCounts; onCancel: () => void; onRegenerate: (scope: PeakRegenScope) => void }> = ({ counts, onCancel, onRegenerate }) => {
+	React.useEffect(() => {
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key === "Escape") {
+				event.stopPropagation();
+				onCancel();
+			}
+		};
+		window.addEventListener("keydown", onKey, true);
+		return () => window.removeEventListener("keydown", onKey, true);
+	}, [onCancel]);
+	const option = (scope: PeakRegenScope, label: string, count: number, hint: string): React.ReactElement => (
+		<button
+			type="button"
+			style={{ ...styles.barButton, opacity: count === 0 ? 0.45 : 1 }}
+			disabled={count === 0}
+			title={hint}
+			onClick={() => onRegenerate(scope)}
+		>
+			{label} ({count})
+		</button>
+	);
+	return (
+		<div
+			style={{ position: "fixed", inset: 0, zIndex: 2147483003, background: "rgba(0, 0, 0, 0.5)", display: "flex", alignItems: "flex-start", justifyContent: "center", paddingTop: "12vh" }}
+			onPointerDown={(event) => {
+				if (event.target === event.currentTarget) onCancel();
+			}}
+		>
+			<div
+				role="alertdialog"
+				aria-modal="true"
+				aria-label="Regenerate waveforms"
+				style={{
+					width: "min(480px, calc(100vw - 32px))",
+					display: "flex",
+					flexDirection: "column",
+					gap: 10,
+					padding: 16,
+					borderRadius: 10,
+					border: `1px solid ${border}`,
+					background: "var(--wave-color-solid-base-bright, #18181b)",
+					color: "inherit",
+					boxShadow: "0 18px 48px rgba(0, 0, 0, 0.5)",
+					fontSize: 14,
+				}}
+			>
+				<h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
+					Regenerate waveforms?
+				</h3>
+				<div style={{ fontSize: 12, opacity: 0.75 }}>
+					{counts.markedTotal} marked track{counts.markedTotal === 1 ? "" : "s"}, {counts.markedMissing} missing a waveform; {counts.cachedTotal} waveform{counts.cachedTotal === 1 ? "" : "s"} cached.
+					Regenerating downloads the LOW stream again and decodes it, one track at a time (cancellable). Marks, labels, tags, views and playlists are untouched.
+				</div>
+				<div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
+					<button type="button" style={styles.barButton} onClick={onCancel}>
+						Cancel
+					</button>
+					{option("missing", "Regenerate missing", counts.markedMissing, "Compute waveforms for marked tracks that have no cached waveform yet")}
+					{option("marked", "Regenerate marked", counts.markedTotal, "Drop and recompute cached waveforms for every marked track")}
+					{option("cached", "Regenerate all cached", counts.cachedTotal, "Drop and recompute every cached waveform, marked and unmarked")}
 				</div>
 			</div>
 		</div>

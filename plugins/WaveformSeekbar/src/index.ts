@@ -532,14 +532,14 @@ export interface PeaksRegenerateResult {
 }
 
 /**
- * Drop and recompute the cached waveform of every given track, one at a time. Stops between
- * tracks when `signal` aborts or the Show waveform setting goes off.
+ * Drop (when `drop` is on) and recompute the cached waveform of every given track, one at a
+ * time. Stops between tracks when `signal` aborts or the Show waveform setting goes off.
  */
-async function regenerateMarkedPeaks(
+async function regeneratePeakCache(
 	ids: string[],
-	options: { signal: AbortSignal; onProgress: (progress: PeaksProgress) => void },
+	options: { signal: AbortSignal; drop?: boolean; onProgress: (progress: PeaksProgress) => void },
 ): Promise<PeaksRegenerateResult> {
-	const { signal, onProgress } = options;
+	const { signal, onProgress, drop = true } = options;
 	let processed = 0;
 	let failed = 0;
 	let cancelled = false;
@@ -549,9 +549,11 @@ async function regenerateMarkedPeaks(
 			cancelled = true;
 			break;
 		}
-		dropCachedPeaks(id);
-		columnsMemo = undefined;
-		requestDraw();
+		if (drop) {
+			dropCachedPeaks(id);
+			columnsMemo = undefined;
+			requestDraw();
+		}
 		try {
 			const item = await MediaItem.fromId(id);
 			if (item === undefined) failed++;
@@ -1522,7 +1524,7 @@ initMarkedTracksPage(unloads, {
 	onSetLabel: setTrackMarkerLabel,
 	onSetCueLabel: setTrackCueLabel,
 	onPromote: promoteTrackMarkers,
-	onRegeneratePeaks: regenerateMarkedPeaks,
+	onRegeneratePeaks: regeneratePeakCache,
 });
 
 // #endregion
