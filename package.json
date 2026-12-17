@@ -1,6 +1,6 @@
 {
 	"name": "tidaluna-toolkit",
-	"version": "0.5.1",
+	"version": "0.6.0",
 	"description": "TidaLuna plugins: waveform seekbar with markers and cue points, and more tools for the TIDAL desktop client",
 	"author": {
 		"name": "vesahc",
