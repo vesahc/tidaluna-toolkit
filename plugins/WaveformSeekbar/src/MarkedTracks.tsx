@@ -18,6 +18,8 @@ import {
 	type TrackChip,
 	type TrackMeta,
 } from "./cues";
+import { ExportDialog } from "./ExportDialog";
+import { rowsForExport } from "./exportSet";
 import { fetchTrackGenresV2 } from "./genres";
 import { marksStore, metaStore, notifyMarksChanged, subscribeMarks, viewsStore } from "./marksStore";
 import { PlaylistDialog } from "./PlaylistDialog";
@@ -59,9 +61,11 @@ const styles = {
 	title: { fontSize: 20, fontWeight: 700, margin: 0 } as React.CSSProperties,
 	subtitle: { opacity: 0.65, fontSize: 12 } as React.CSSProperties,
 	controls: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", flex: "1 1 280px", justifyContent: "flex-end" } as React.CSSProperties,
+	actionBar: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } as React.CSSProperties,
+	action: { ...controlStyle, cursor: "pointer", padding: "5px 9px", fontSize: 12, borderRadius: 999 } as React.CSSProperties,
+	divider: { width: 1, height: 16, background: border, flex: "0 0 auto" } as React.CSSProperties,
 	sort: { ...controlStyle, flex: "0 0 auto" },
 	sortDir: { ...controlStyle, flex: "0 0 auto", cursor: "pointer", padding: "6px 9px", minWidth: 32, textAlign: "center" } as React.CSSProperties,
-	refresh: { ...controlStyle, flex: "0 0 auto", cursor: "pointer", opacity: 0.85 } as React.CSSProperties,
 	filter: { ...controlStyle, flex: "1 1 180px", minWidth: 140, maxWidth: 340 },
 	list: { display: "flex", flexDirection: "column", borderTop: `1px solid ${border}` } as React.CSSProperties,
 	row: {
@@ -317,6 +321,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 	const [namingView, setNamingView] = React.useState(false);
 	const [viewDraft, setViewDraft] = React.useState("");
 	const [playlistIds, setPlaylistIds] = React.useState<string[] | undefined>(undefined);
+	const [exportRows, setExportRows] = React.useState<MarkedTrackRow[] | undefined>(undefined);
 	React.useEffect(() => subscribeMarks(() => setTick((tick) => tick + 1)), []);
 	React.useEffect(() => {
 		const update = () => {
@@ -449,24 +454,6 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 					</span>
 				</div>
 				<div style={styles.controls}>
-					<button
-						type="button"
-						style={{ ...styles.refresh, opacity: rows.length === 0 ? 0.5 : 0.85 }}
-						disabled={rows.length === 0}
-						title={`Create a TIDAL playlist from the ${rows.length} track${rows.length === 1 ? "" : "s"} currently shown`}
-						onClick={() => setPlaylistIds(rows.map((row) => row.id))}
-					>
-						Playlist from view…
-					</button>
-					<button
-						type="button"
-						style={{ ...styles.refresh, opacity: pendingMeta ? 0.5 : 0.85 }}
-						disabled={pendingMeta}
-						title="Re-read key, BPM, genre and dates from TIDAL for every marked track"
-						onClick={refreshMetadata}
-					>
-						{pendingMeta ? "Refreshing metadata…" : "Refresh metadata"}
-					</button>
 					<select
 						style={styles.sort}
 						value={sort}
@@ -509,6 +496,46 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 						style={styles.filter}
 					/>
 				</div>
+			</div>
+			<div style={styles.actionBar} data-marked-actions>
+				<button
+					type="button"
+					style={{ ...styles.action, opacity: rows.length === 0 ? 0.45 : 1 }}
+					disabled={rows.length === 0}
+					title={`Export the ${rows.length} track${rows.length === 1 ? "" : "s"} currently shown as JSON, M3U, chapters or Rekordbox XML`}
+					onClick={() => setExportRows(rows)}
+				>
+					Export view…
+				</button>
+				<button
+					type="button"
+					style={{ ...styles.action, opacity: allRows.length === 0 ? 0.45 : 1 }}
+					disabled={allRows.length === 0}
+					title={`Export every marked track on this machine (${allRows.length}) regardless of the filter or saved view`}
+					onClick={() => setExportRows(sortMarkedRows(allRows, sort, sortDir))}
+				>
+					Export all…
+				</button>
+				<span style={styles.divider} aria-hidden />
+				<button
+					type="button"
+					style={{ ...styles.action, opacity: rows.length === 0 ? 0.45 : 1 }}
+					disabled={rows.length === 0}
+					title={`Create a TIDAL playlist from the ${rows.length} track${rows.length === 1 ? "" : "s"} currently shown`}
+					onClick={() => setPlaylistIds(rows.map((row) => row.id))}
+				>
+					Playlist from view…
+				</button>
+				<span style={styles.divider} aria-hidden />
+				<button
+					type="button"
+					style={{ ...styles.action, opacity: pendingMeta ? 0.45 : 1 }}
+					disabled={pendingMeta}
+					title="Re-read key, BPM, genre and dates from TIDAL for every marked track"
+					onClick={refreshMetadata}
+				>
+					{pendingMeta ? "Refreshing metadata…" : "Refresh metadata"}
+				</button>
 			</div>
 			<div style={styles.viewsBar} data-marked-views>
 				<span style={styles.viewsLabel}>Views</span>
@@ -588,6 +615,9 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 					<button type="button" style={styles.barButton} onClick={() => setPlaylistIds(Array.from(selected))}>
 						Playlist from selection…
 					</button>
+					<button type="button" style={styles.barButton} onClick={() => setExportRows(rowsForExport(rows, selected))}>
+						Export selection…
+					</button>
 					<button type="button" style={styles.barButton} onClick={() => setSelected(new Set())}>
 						Clear selection
 					</button>
@@ -650,6 +680,17 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 						}}
 					>
 						Add to playlist…
+					</button>
+					<button
+						type="button"
+						role="menuitem"
+						style={styles.menuItem}
+						onClick={() => {
+							setExportRows([menu.row]);
+							setMenu(undefined);
+						}}
+					>
+						Export cue set…
 					</button>
 					{menu.row.camelot !== undefined && (
 						<button
@@ -754,6 +795,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 				</div>
 			)}
 			{playlistIds !== undefined && <PlaylistDialog ids={playlistIds} onClose={() => setPlaylistIds(undefined)} />}
+			{exportRows !== undefined && <ExportDialog rows={exportRows} onClose={() => setExportRows(undefined)} />}
 		</div>
 	);
 };
