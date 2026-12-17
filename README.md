@@ -61,6 +61,11 @@ and **hot cues** per track.
   `×` on a chip deletes it. Right-click a row → `Add to view ▸` submenu to pin/unpin a track
   in a saved view even when it doesn't match that view's filter (pinned rows show a small
   `pinned` badge). Views live in `WaveformSeekbar.views` on this machine.
+- **Remove tracks** — tick rows and click `Remove tracks…` in the selection bar (or
+  right-click a row → `Remove track…`) to drop them from the marked tracks list after a
+  confirmation dialog: their hot cues, markers, labels, tags and cached metadata are deleted
+  from this machine, saved views keep their filters but lose pins to those tracks. Not
+  undoable; the waveform cache entry is left for the LRU.
 - **TIDAL playlists** — tick rows to select tracks and use `Playlist from selection…`, click
   `Playlist from view…` to take every track currently shown, or right-click a row →
   `Add to playlist…`. The dialog creates a new unlisted playlist with those tracks in list
