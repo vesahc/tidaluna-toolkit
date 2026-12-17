@@ -360,6 +360,8 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 	const [viewDraft, setViewDraft] = React.useState("");
 	const [playlistIds, setPlaylistIds] = React.useState<string[] | undefined>(undefined);
 	const [exportRows, setExportRows] = React.useState<MarkedTrackRow[] | undefined>(undefined);
+	const [removeIds, setRemoveIds] = React.useState<string[] | undefined>(undefined);
+	const [notice, setNotice] = React.useState<string | undefined>(undefined);
 	React.useEffect(() => subscribeMarks(() => setTick((tick) => tick + 1)), []);
 	React.useEffect(() => {
 		const update = () => {
@@ -483,6 +485,34 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 			else next.add(id);
 			return next;
 		});
+	};
+
+	const removeTracks = (ids: string[]) => {
+		const drop = new Set(ids);
+		const marksNext = { ...marksStore.tracks };
+		const metaNext = { ...metaStore.tracks };
+		for (const id of drop) {
+			delete marksNext[id];
+			delete metaNext[id];
+		}
+		marksStore.tracks = marksNext;
+		metaStore.tracks = metaNext;
+		// Pin ids of removed tracks disappear from saved views; views themselves stay
+		let viewsChanged = false;
+		const viewsNext = viewsStore.views.map((view) => {
+			if (view.pinned === undefined || !view.pinned.some((id) => drop.has(id))) return view;
+			viewsChanged = true;
+			const pinned = view.pinned.filter((id) => !drop.has(id));
+			const copy: SavedView = { ...view };
+			if (pinned.length > 0) copy.pinned = pinned;
+			else delete copy.pinned;
+			return copy;
+		});
+		if (viewsChanged) viewsStore.views = viewsNext;
+		setSelected(new Set());
+		setRemoveIds(undefined);
+		notifyMarksChanged();
+		setNotice(`Removed ${drop.size} track${drop.size === 1 ? "" : "s"} from the marked tracks list.`);
 	};
 
 	return (
@@ -658,6 +688,9 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 					</button>
 					<button type="button" style={styles.barButton} onClick={() => setExportRows(rowsForExport(rows, selected))}>
 						Export selection…
+					</button>
+					<button type="button" style={{ ...styles.barButton, borderColor: "#ff8a8a", color: "#ff8a8a" }} title="Remove the selected tracks from the marked tracks list (marks, labels, tags and cached metadata)" onClick={() => setRemoveIds(Array.from(selected))}>
+						Remove tracks…
 					</button>
 					<button type="button" style={styles.barButton} onClick={() => setSelected(new Set())}>
 						Clear selection
@@ -860,7 +893,31 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 					>
 						Clear all marks
 					</button>
+					<button
+						type="button"
+						role="menuitem"
+						style={{ ...styles.menuItem, color: "#ff8a8a" }}
+						title="Remove this track from the marked tracks list (its marks, labels, tags and cached metadata)"
+						onClick={() => {
+							setRemoveIds([menu.row.id]);
+							setMenu(undefined);
+						}}
+					>
+						Remove track…
+					</button>
 				</div>
+			)}
+			{notice !== undefined && (
+				<div style={{ fontSize: 12, color: "#8be28b" }} role="status">
+					{notice}
+				</div>
+			)}
+			{removeIds !== undefined && (
+				<RemoveTracksDialog
+					titles={removeIds.map((id) => rows.find((row) => row.id === id)?.title ?? metaStore.tracks[id]?.title ?? `Track ${id}`)}
+					onCancel={() => setRemoveIds(undefined)}
+					onConfirm={() => removeTracks(removeIds)}
+				/>
 			)}
 			{playlistIds !== undefined && <PlaylistDialog ids={playlistIds} onClose={() => setPlaylistIds(undefined)} />}
 			{exportRows !== undefined && <ExportDialog rows={exportRows} onClose={() => setExportRows(undefined)} />}
@@ -1094,5 +1151,72 @@ const LabelChip: React.FC<{ chip: TrackChip; onJump: () => void; onRename: (labe
 				)
 			)}
 		</span>
+	);
+};
+
+/** Confirmation before removing marked tracks: lists what disappears and asks once. */
+const RemoveTracksDialog: React.FC<{ titles: string[]; onCancel: () => void; onConfirm: () => void }> = ({ titles, onCancel, onConfirm }) => {
+	React.useEffect(() => {
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key === "Escape") {
+				event.stopPropagation();
+				onCancel();
+			}
+		};
+		window.addEventListener("keydown", onKey, true);
+		return () => window.removeEventListener("keydown", onKey, true);
+	}, [onCancel]);
+	const shown = titles.slice(0, 6);
+	const rest = titles.length - shown.length;
+	const count = titles.length;
+	return (
+		<div
+			style={{ position: "fixed", inset: 0, zIndex: 2147483003, background: "rgba(0, 0, 0, 0.5)", display: "flex", alignItems: "flex-start", justifyContent: "center", paddingTop: "12vh" }}
+			onPointerDown={(event) => {
+				if (event.target === event.currentTarget) onCancel();
+			}}
+		>
+			<div
+				role="alertdialog"
+				aria-modal="true"
+				aria-label="Remove tracks"
+				style={{
+					width: "min(440px, calc(100vw - 32px))",
+					display: "flex",
+					flexDirection: "column",
+					gap: 10,
+					padding: 16,
+					borderRadius: 10,
+					border: `1px solid ${border}`,
+					background: "var(--wave-color-solid-base-bright, #18181b)",
+					color: "inherit",
+					boxShadow: "0 18px 48px rgba(0, 0, 0, 0.5)",
+					fontSize: 14,
+				}}
+			>
+				<h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
+					Remove {count} track{count === 1 ? "" : "s"}?
+				</h3>
+				<div style={{ fontSize: 12, opacity: 0.75 }}>
+					{shown.map((title) => (
+						<div key={title} style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+							· {title}
+						</div>
+					))}
+					{rest > 0 && <div style={{ opacity: 0.7 }}>+ {rest} more</div>}
+				</div>
+				<div style={{ fontSize: 12, opacity: 0.75 }}>
+					This removes the tracks' hot cues, markers, labels, tags and cached metadata from this machine. Saved views keep their filters; pins to these tracks are dropped. This cannot be undone.
+				</div>
+				<div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
+					<button type="button" style={styles.barButton} onClick={onCancel}>
+						Cancel
+					</button>
+					<button type="button" autoFocus style={{ ...styles.barButton, borderColor: "#ff8a8a", color: "#ff8a8a", fontWeight: 600 }} onClick={onConfirm}>
+						Remove {count} track{count === 1 ? "" : "s"}
+					</button>
+				</div>
+			</div>
+		</div>
 	);
 };
