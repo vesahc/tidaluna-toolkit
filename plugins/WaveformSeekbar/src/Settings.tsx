@@ -34,6 +34,9 @@ export const Settings = () => {
 								<b>M</b> — add marker
 							</li>
 							<li>
+								<b>W</b> — reset waveform zoom (whole track)
+							</li>
+							<li>
 								<b>Alt/Option + ← / →</b> — previous / next marker or hot cue
 							</li>
 							<li>

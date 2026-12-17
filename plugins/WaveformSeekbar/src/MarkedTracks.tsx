@@ -188,6 +188,7 @@ const styles = {
 		maxWidth: 140,
 	} as React.CSSProperties,
 	chipLabelInput: { ...controlStyle, fontFamily: mono, fontSize: 11, padding: "1px 7px", width: 130, borderRadius: 999 } as React.CSSProperties,
+	rowMeta: { display: "inline-flex", alignItems: "baseline", gap: 8, flex: "0 0 auto", fontFamily: mono } as React.CSSProperties,
 	duration: { fontFamily: mono, fontSize: 12, opacity: 0.6, minWidth: 40, textAlign: "right", flex: "0 0 auto" } as React.CSSProperties,
 	empty: { opacity: 0.7, padding: "16px 4px" } as React.CSSProperties,
 	check: { margin: "3px 0 0", accentColor: accent, cursor: "pointer", flex: "0 0 auto" } as React.CSSProperties,
@@ -908,16 +909,6 @@ const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, pinned
 						</button>
 						<span style={styles.trackTitle}>{row.title}</span>
 						{headline.genre !== undefined && <span style={styles.genre}>{headline.genre}</span>}
-						{headline.key !== undefined && (
-							<span style={{ color: camelotColor(headline.camelot), fontWeight: 600, fontSize: 12 }} title={headline.camelot !== undefined ? `Camelot ${headline.camelot}` : "Musical key"}>
-								{headline.key}
-							</span>
-						)}
-						{headline.bpm !== undefined && (
-							<span style={{ color: headline.bpmColorValue, fontWeight: 600, fontSize: 12 }} title="Tempo">
-								{headline.bpm}
-							</span>
-						)}
 						{pinned && (
 							<span style={styles.pinnedBadge} title="Pinned into this view — shows even when it doesn't match the view's filter">
 								pinned
@@ -969,6 +960,20 @@ const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, pinned
 						)}
 					</div>
 				</div>
+				{(headline.key !== undefined || headline.bpm !== undefined) && (
+					<span style={styles.rowMeta}>
+						{headline.key !== undefined && (
+							<span style={{ color: camelotColor(headline.camelot), fontWeight: 600, fontSize: 12 }} title={headline.camelot !== undefined ? `Camelot ${headline.camelot}` : "Musical key"}>
+								{headline.key}
+							</span>
+						)}
+						{headline.bpm !== undefined && (
+							<span style={{ color: headline.bpmColorValue, fontWeight: 600, fontSize: 12 }} title="Tempo">
+								{headline.bpm}
+							</span>
+						)}
+					</span>
+				)}
 				<span style={styles.duration}>{row.duration > 0 ? formatTime(row.duration) : ""}</span>
 				<input
 					type="checkbox"
@@ -1025,7 +1030,12 @@ const ChipButton: React.FC<{ chip: TrackChip; onClick: () => void }> = ({ chip, 
 const MarkerChip: React.FC<{ chip: TrackChip; onJump: () => void; onRename: (label: string | undefined) => void }> = ({ chip, onJump, onRename }) => {
 	const [editing, setEditing] = React.useState(false);
 	const [draft, setDraft] = React.useState("");
+	const [hover, setHover] = React.useState(false);
 	const label = chip.label;
+	const startEdit = () => {
+		setDraft(label ?? "");
+		setEditing(true);
+	};
 	const commit = () => {
 		const clean = draft.trim();
 		if (clean !== (label ?? "")) onRename(clean === "" ? undefined : clean);
@@ -1059,21 +1069,26 @@ const MarkerChip: React.FC<{ chip: TrackChip; onJump: () => void; onRename: (lab
 		);
 	}
 	return (
-		<span style={styles.markerChip}>
+		<span style={styles.markerChip} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
 			<button type="button" style={styles.markerChipJump} title={`Jump to ${chip.badge} at ${chip.timeText}`} onClick={onJump}>
 				{chip.badge} · {chip.timeText}
 			</button>
-			<button
-				type="button"
-				style={{ ...styles.markerChipLabel, opacity: label !== undefined ? 0.9 : 0.5 }}
-				title={label !== undefined ? `Label “${label}” — click to rename` : "Add a label to this marker"}
-				onClick={() => {
-					setDraft(label ?? "");
-					setEditing(true);
-				}}
-			>
-				{label !== undefined ? label : "+ label"}
-			</button>
+			{label !== undefined ? (
+				<button
+					type="button"
+					style={{ ...styles.markerChipLabel, opacity: 0.9 }}
+					title={`Label “${label}” — click to rename`}
+					onClick={startEdit}
+				>
+					{label}
+				</button>
+			) : (
+				hover && (
+					<button type="button" style={{ ...styles.markerChipLabel, opacity: 0.65 }} title="Add a label to this marker" onClick={startEdit}>
+						✎
+					</button>
+				)
+			)}
 		</span>
 	);
 };
