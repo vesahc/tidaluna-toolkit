@@ -620,6 +620,8 @@ function rowMatchesToken(row: MarkedTrackRow, token: string): boolean {
 			switch (field) {
 				case "tag":
 					return row.tags.some((tag) => tag.toLowerCase() === value);
+				case "label":
+					return row.chips.some((chip) => chip.kind === "marker" && (chip.label ?? "").toLowerCase().includes(value));
 				case "genre":
 					return (row.genre ?? "").toLowerCase().includes(value);
 				case "key":
@@ -637,6 +639,7 @@ function rowMatchesToken(row: MarkedTrackRow, token: string): boolean {
 					if (value === "cues") return row.chips.some((chip) => chip.kind === "slot");
 					if (value === "markers") return row.chips.some((chip) => chip.kind === "marker");
 					if (value === "tags") return row.tags.length > 0;
+					if (value === "label" || value === "labels") return row.chips.some((chip) => chip.kind === "marker" && (chip.label ?? "") !== "");
 					return false;
 				case "added":
 					return row.addedAt !== undefined && dayStamp(row.addedAt).includes(value);
@@ -647,11 +650,30 @@ function rowMatchesToken(row: MarkedTrackRow, token: string): boolean {
 			}
 		}
 	}
-	const haystack = `${row.title} ${row.artist} ${row.id} ${row.genre ?? ""} ${row.tags.join(" ")} ${row.key ?? ""}`.toLowerCase();
+	const labels = row.chips.map((chip) => chip.label ?? "").join(" ");
+	const haystack = `${row.title} ${row.artist} ${row.id} ${row.genre ?? ""} ${row.tags.join(" ")} ${row.key ?? ""} ${labels}`.toLowerCase();
 	return haystack.includes(token);
 }
 
-/** Rows matching every whitespace-separated token; supports `tag:`, `genre:`, `key:`, `bpm:`, `has:`, `added:`, `published:` and free text. */
+/** Distinct marker labels across every track (trimmed, deduped case-insensitively, sorted A-Z), for label suggestions. */
+export function collectMarkerLabels(tracks: Record<string, TrackMarks>): string[] {
+	const seen = new Set<string>();
+	const out: string[] = [];
+	for (const marks of Object.values(tracks)) {
+		if (marks === null || typeof marks !== "object" || !Array.isArray(marks.markers)) continue;
+		for (const marker of marks.markers) {
+			const label = typeof marker?.label === "string" ? marker.label.trim() : "";
+			if (label === "") continue;
+			const key = label.toLowerCase();
+			if (seen.has(key)) continue;
+			seen.add(key);
+			out.push(label);
+		}
+	}
+	return out.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+}
+
+/** Rows matching every whitespace-separated token; supports `tag:`, `label:`, `genre:`, `key:`, `bpm:`, `has:`, `added:`, `published:` and free text. */
 export function filterMarkedRows(rows: MarkedTrackRow[], query: string): MarkedTrackRow[] {
 	const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
 	if (tokens.length === 0) return rows;

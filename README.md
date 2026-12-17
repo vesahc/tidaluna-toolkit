@@ -24,7 +24,9 @@ and **hot cues** per track.
   brightens under the pointer. Right-click a notch (or cue) to remove it.
 - **Edit marks** — drag a notch to move its marker or hot cue (the label strip shows the
   time while dragging; nothing is saved until you drop it). Double-click a marker to
-  rename its label (Enter saves, Escape cancels, empty clears it). `Cmd`/`Ctrl` + `Z`
+  rename its label (Enter saves, Escape cancels, empty clears it; existing labels are suggested
+  via autocomplete). Marker labels are searchable on the Marked tracks page with `label:` (and
+  plain text). `Cmd`/`Ctrl` + `Z`
   undoes a move, rename or nudge like any other edit.
 - **Marked tracks page** — Luna Settings has a **Marked tracks** tab (also reachable from the
   profile menu, which opens straight to it) listing every track with markers or hot cues on
@@ -32,8 +34,8 @@ and **hot cues** per track.
   and BPM inline beside them, release date and date added, plus the cue/marker times as
   chips (`1 · 0:42`, `M1 intro · 1:05`). Click a track to play it, or a chip to play and jump to
   that mark. Sort by title, artist, recently edited, date added, date published, BPM, key,
-  duration or most marks, with an arrow button to flip ascending/descending. Filter with free text or tokens (`tag:drums`, `genre:funk`,
-  `key:8A`, `key:7A-9A` Camelot range, `compat:8A` harmonic neighbours, `bpm:85-110`, `has:cues`, `has:markers`, `added:2026-12`, `published:2019`).
+  duration or most marks, with an arrow button to flip ascending/descending. Filter with free text or tokens (`tag:drums`, `label:drop` marker labels, `genre:funk`,
+  `key:8A`, `key:7A-9A` Camelot range, `compat:8A` harmonic neighbours, `bpm:85-110`, `has:cues`, `has:markers`, `has:label`, `added:2026-12`, `published:2019`).
   Right-click a row to play it, find compatible keys, pin it to a view, or clear its hot
   cues, markers or both (undoable with `Cmd`/`Ctrl`+`Z`). Key is colour-coded per Camelot wheel position (B brighter than A) and
   BPM runs blue → green → orange as tempo rises. Add comma-separated manual tags per track

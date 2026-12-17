@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addMarker, bpmColor, buildMarkedRows, camelotColor, camelotInRange, camelotOrder, compatibleCamelot, defaultSortDirection, emptyMarks, filterMarkedRows, keyDisplay, normalizeTags, parseCamelot, parseTags, rowSummary, setSlot, sortMarkedRows } from "./cues.ts";
+import { addMarker, bpmColor, buildMarkedRows, camelotColor, camelotInRange, camelotOrder, collectMarkerLabels, compatibleCamelot, defaultSortDirection, emptyMarks, filterMarkedRows, keyDisplay, normalizeTags, parseCamelot, parseTags, rowSummary, setSlot, sortMarkedRows } from "./cues.ts";
 
 test("buildMarkedRows lists only tracks with marks, sorted by title, with sorted chips", () => {
 	let b = setSlot(emptyMarks(), 1, 42);
@@ -160,6 +160,32 @@ test("filterMarkedRows supports field tokens alongside free text", () => {
 	assert.deepEqual(filterMarkedRows(rows, "published:2019").map((r) => r.id), ["2"]);
 	assert.deepEqual(filterMarkedRows(rows, "funk drums").map((r) => r.id), ["2"], "free text sees tags and genre");
 	assert.deepEqual(filterMarkedRows(rows, "unknown:thing").length, 0);
+});
+
+test("filterMarkedRows matches marker labels with label:, has:label and free text", () => {
+	const rows = buildMarkedRows(
+		{
+			"1": addMarker(emptyMarks(), 5, "Drop"),
+			"2": addMarker(emptyMarks(), 8, "intro loop"),
+			"3": addMarker(emptyMarks(), 9),
+		},
+		{ "1": { title: "A" }, "2": { title: "B" }, "3": { title: "C" } },
+	);
+	assert.deepEqual(filterMarkedRows(rows, "label:drop").map((r) => r.id), ["1"]);
+	assert.deepEqual(filterMarkedRows(rows, "label:INTRO").map((r) => r.id), ["2"]);
+	assert.deepEqual(filterMarkedRows(rows, "label:o").map((r) => r.id), ["1", "2"], "substring match, case-insensitive");
+	assert.deepEqual(filterMarkedRows(rows, "has:label").map((r) => r.id), ["1", "2"]);
+	assert.deepEqual(filterMarkedRows(rows, "has:labels").map((r) => r.id), ["1", "2"]);
+	assert.deepEqual(filterMarkedRows(rows, "drop").map((r) => r.id), ["1"], "free text sees marker labels");
+	assert.equal(filterMarkedRows(rows, "has:label has:cues").length, 0);
+});
+
+test("collectMarkerLabels dedupes case-insensitively and sorts", () => {
+	const a = addMarker(addMarker(emptyMarks(), 1, " intro "), 2, "Drop");
+	const b = addMarker(emptyMarks(), 3, "INTRO");
+	const c = addMarker(emptyMarks(), 4);
+	assert.deepEqual(collectMarkerLabels({ "1": a, "2": b, "3": c, "4": { slots: [], markers: [{ time: 1, label: "break" }] } }), ["break", "Drop", "intro"]);
+	assert.deepEqual(collectMarkerLabels({}), []);
 });
 
 test("camelotColor and bpmColor give stable, distinct colours", () => {

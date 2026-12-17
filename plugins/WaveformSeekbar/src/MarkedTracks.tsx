@@ -486,9 +486,9 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 					<input
 						type="search"
 						value={query}
-						placeholder="Filter: text, tag:, genre:, key:, bpm:, compat:"
+						placeholder="Filter: text, tag:, genre:, key:, label:, bpm:, compat:"
 						aria-label="Filter marked tracks"
-						title={"Filter tokens: tag:drums, genre:funk, key:8A, key:7A-9A (Camelot range), compat:8A (harmonic neighbours), bpm:85-110, has:cues, has:markers, added:2026-12, published:2019, plus free text"}
+						title={"Filter tokens: tag:drums, label:drop (marker labels), genre:funk, key:8A, key:7A-9A (Camelot range), compat:8A (harmonic neighbours), bpm:85-110, has:cues, has:markers, has:tags, has:label, added:2026-12, published:2019, plus free text"}
 						onChange={(event) => {
 							setQuery(event.target.value);
 							setActiveView(undefined);
