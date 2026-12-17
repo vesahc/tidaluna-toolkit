@@ -879,15 +879,22 @@ function fieldValues(rows: readonly MarkedTrackRow[], field: string): string[] {
 	return [...seen.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
 }
 
-/** Suggestion values for the token currently being typed (e.g. query "tag:b" -> ["tag:bass", ...]); full input values for a datalist. */
+/** Every filter field name, for as-you-type prefix suggestions before the colon. */
+const FILTER_FIELDS = ["tag", "label", "artist", "title", "id", "genre", "key", "camelot", "compat", "bpm", "duration", "has", "added", "updated", "published"] as const;
+
+/** Suggestion values for the token currently being typed (e.g. query "tag:b" -> ["tag:bass", ...], "ta" -> ["tag:"]); full input values for a datalist. */
 export function filterSuggestions(rows: readonly MarkedTrackRow[], query: string): string[] {
 	const match = /(\S*)$/.exec(query);
 	const token = match?.[1] ?? "";
 	const colon = token.indexOf(":");
-	if (colon <= 0) return [];
+	const prefix = query.slice(0, query.length - token.length);
+	if (colon <= 0) {
+		const partial = token.toLowerCase();
+		if (partial === "") return [];
+		return FILTER_FIELDS.filter((field) => field.startsWith(partial)).map((field) => `${prefix}${field}:`);
+	}
 	const field = token.slice(0, colon).toLowerCase();
 	const partial = token.slice(colon + 1).toLowerCase();
-	const prefix = query.slice(0, query.length - token.length);
 	return fieldValues(rows, field)
 		.filter((value) => value.toLowerCase().startsWith(partial) || (partial !== "" && value.toLowerCase().includes(partial)))
 		.slice(0, 60)

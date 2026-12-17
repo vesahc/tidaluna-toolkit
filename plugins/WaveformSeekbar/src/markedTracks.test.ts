@@ -186,7 +186,9 @@ test("filter tokens cover artist, title, tag prefix, ranges and comparators, and
 	// Suggestions complete the token being typed, keeping earlier tokens
 	assert.deepEqual(filterSuggestions(rows, "tag:ba"), ["tag:bass", "tag:bassline"]);
 	assert.deepEqual(filterSuggestions(rows, "genre:funk tag:ba"), ["genre:funk tag:bass", "genre:funk tag:bassline"]);
-	assert.deepEqual(filterSuggestions(rows, "funk"), [], "bare text has no suggestions");
+	assert.deepEqual(filterSuggestions(rows, "ta"), ["tag:"], "bare prefix suggests field names");
+	assert.deepEqual(filterSuggestions(rows, "genre:funk b"), ["genre:funk bpm:"]);
+	assert.deepEqual(filterSuggestions(rows, "funk"), [], "bare text that matches no field has no suggestions");
 });
 
 test("filterMarkedRows matches marker labels with label:, has:label and free text", () => {
