@@ -146,8 +146,12 @@ and **hot cues** per track.
   stretch is tinted on the rail. `Shift+L` stops the loop and keeps the markers; moving or
   deleting a boundary mark, jumping outside the stretch, changing track or turning Show
   waveform off also ends it. Pressing `L` while a loop is running starts a new loop (drops a
-  new start marker). The jump is a seek from the plugin, so expect a short gap at the loop
-  point rather than a gapless sampler loop.
+  new start marker). **Saved loops** — every loop started with `L` is stored on the track
+  (in `WaveformSeekbar.marks`, so it rides along in backup/restore). They appear as `↻
+  m:ss–m:ss` chips on the Marked tracks page: click one to play the track into that loop,
+  `×` removes the saved loop (its markers stay). On the playing track, `Alt/Option+L` cycles
+  through its saved loops (wrapping), seeking to each loop's start. The jump is a seek from
+  the plugin, so expect a short gap at the loop point rather than a gapless sampler loop.
 - **Click/drag to seek** — drag across the rail (or the gaps between controls) to scrubs
   the fill and fires a single `PlayState.seek` on release.
 - **Wheel zoom** — scroll the wheel over the rail to zoom around the pointer (up to 50×
@@ -188,6 +192,7 @@ or add that URL as a store. Luna derives the plugin's update URL from the store 
 | `W` | Reset the waveform zoom (show the whole track) |
 | `L` | Drop the loop start marker; press again to drop the end marker and loop |
 | `Shift+L` | Stop the A-B loop (its markers stay) |
+| `Alt`+`L` | Cycle the current track's saved loops (seeks to each loop's start) |
 | `Alt`+`←` / `Alt`+`→` | Jump to the previous / next marker or cue (wraps around) |
 | `Alt`+`Shift`+`←` / `→` | Nudge the nearest mark (within 2 s of the playhead) 10 ms earlier / later |
 | `Cmd`/`Ctrl`+`Alt`+`Shift`+`←` / `→` | Nudge the nearest mark 100 ms earlier / later |
@@ -223,7 +228,7 @@ Luna Settings → Plugins → Waveform Seekbar:
 Four entries in Luna's plugin storage (`@luna/pluginStorage` IndexedDB); marks, meta and
 peaks are keyed by TIDAL track ID, views are a list:
 
-- `WaveformSeekbar.marks` — `{ tracks: { [trackId]: { slots: (number|null)[10], markers: { time, label? }[], slotLabels?: (string|null)[10] } } }` (`slotLabels` only present while some hot cue has a label)
+- `WaveformSeekbar.marks` — `{ tracks: { [trackId]: { slots: (number|null)[10], markers: { time, label? }[], slotLabels?: (string|null)[10], loops?: { start, end }[] } } }` (`slotLabels` only present while some hot cue has a label; `loops` only while the track has saved A-B loops)
 - `WaveformSeekbar.meta` — `{ tracks: { [trackId]: { title?, artist?, duration?, key?, keyScale?, bpm?, genre?, publishedAt?, addedAt?, updatedAt?, resolvedAt?, tags? } } }`, cached for the Marked tracks list when marks are saved; key/BPM from TIDAL's track payload, genre from TIDAL's OpenAPI v2 `genres` relationship (falling back to the album genre). Entries without `resolvedAt` are resolved lazily from TIDAL.
 - `WaveformSeekbar.views` — `{ views: { id, name, query, sort, direction, pinned? }[] }` (saved dynamic views for the Marked tracks page; `pinned` holds track ids pinned into a view)
 - `WaveformSeekbar.peaks.v2` — `{ tracks: { [trackId]: <base64 of 1200 quantised buckets> }, order: string[] }` (capped at 3000 tracks; `order` is oldest-first and the trimmer skips tracks that have marks)

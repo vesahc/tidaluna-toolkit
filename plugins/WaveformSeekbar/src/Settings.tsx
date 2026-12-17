@@ -50,6 +50,9 @@ export const Settings = () => {
 								<b>Shift+L</b> — stop the loop (its markers stay)
 							</li>
 							<li>
+								<b>Alt/Option+L</b> — cycle the track's saved loops
+							</li>
+							<li>
 								<b>Alt/Option + ← / →</b> — previous / next marker or hot cue
 							</li>
 							<li>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { checkpointTimeAt, leavesLoopRange, loopBoundsExist, loopShouldRestart, LOOP_RESTART_GUARD_MS } from "./loop.ts";
+import { checkpointTimeAt, leavesLoopRange, loopBoundsExist, loopShouldRestart, LOOP_RESTART_GUARD_MS, nextLoop } from "./loop.ts";
 
 test("loopShouldRestart triggers at the end and respects the guard window", () => {
 	const range = { start: 10, end: 30 };
@@ -36,4 +36,16 @@ test("checkpointTimeAt reuses a mark only when the playhead is on it", () => {
 	assert.equal(checkpointTimeAt(points, 30.2), undefined);
 	assert.equal(checkpointTimeAt(points, 0), undefined);
 	assert.equal(checkpointTimeAt([30, 30.04], 30.03), 30.04);
+});
+
+test("nextLoop cycles saved loops, wraps, starts at the first and handles empty/unknown", () => {
+	const loops = [
+		{ start: 10, end: 20 },
+		{ start: 30, end: 45 },
+	];
+	assert.deepEqual(nextLoop(loops, undefined), loops[0]);
+	assert.deepEqual(nextLoop(loops, { start: 10, end: 20 }), loops[1]);
+	assert.deepEqual(nextLoop(loops, { start: 30, end: 45 }), loops[0]);
+	assert.deepEqual(nextLoop(loops, { start: 99, end: 100 }), loops[0]);
+	assert.equal(nextLoop([], undefined), undefined);
 });

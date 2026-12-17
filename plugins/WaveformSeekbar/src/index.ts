@@ -3,6 +3,7 @@ import { getPlaybackInfo, ipcRenderer, MediaItem, PlayState, Shortcut } from "@l
 import React from "react";
 
 import {
+	addLoop,
 	addMarker,
 	checkpoints,
 	clearSlot,
@@ -19,6 +20,7 @@ import {
 	normalizeMarks,
 	normalizeTags,
 	promoteMarkers,
+	removeLoop,
 	removeMarkerAt,
 	setMarkerLabel,
 	setSlot,
@@ -26,6 +28,7 @@ import {
 	slotForKey,
 	keyForSlot,
 	type MarkTarget,
+	type LoopRegion,
 	type TrackMarks,
 	type TrackMeta,
 } from "./cues";
@@ -34,7 +37,7 @@ import { fetchTrackGenresV2 } from "./genres";
 import { resolveDigitChord } from "./keys";
 import { alignLift, effectiveTimePlacement, extendLeftEdge, MAX_FOOTER_GROWTH, STACK_MIDDLE_MARGIN, stackTopOffset, stackedFooterHeight } from "./layout";
 import { scheduleLinkedSync } from "./linkedPlaylists";
-import { checkpointTimeAt, leavesLoopRange, loopBoundsExist, loopShouldRestart, LOOP_MIN_SPAN_S, LOOP_POSITION_TOLERANCE, LOOP_RESTART_GUARD_MS, roundMarkerTime, type LoopAnchor, type LoopState } from "./loop";
+import { checkpointTimeAt, leavesLoopRange, loopBoundsExist, loopShouldRestart, LOOP_MIN_SPAN_S, LOOP_POSITION_TOLERANCE, LOOP_RESTART_GUARD_MS, nextLoop, roundMarkerTime, type LoopAnchor, type LoopState } from "./loop";
 import { marksStore, metaStore, notifyMarksChanged } from "./marksStore";
 import { initMarkedTracksPage, setMarkedTracksPageVisible } from "./markedTracksPage";
 import { LABEL_BAND, MARKER_HIT_PX, RAIL_HEIGHT, TIME_GUTTER_PX, columnCount, fractionAtX, markIndexAtX, paintRail, railBands, type MarkerGlyph, type RailColors, type TimePlacement } from "./paint";
@@ -73,6 +76,8 @@ let currentItem: MediaItem | undefined;
 let duration = 0;
 /** Track to seek in once the player transitions to it (clicked from the Marked tracks page). */
 let pendingJump: { id: string; time: number } | undefined;
+/** Saved loop to activate once the player transitions to its track (clicked loop chip). */
+let pendingLoop: (LoopRegion & { id: string }) | undefined;
 
 function setTrack(item: MediaItem | undefined) {
 	closeLabelEditor(false);
@@ -96,6 +101,12 @@ function setTrack(item: MediaItem | undefined) {
 	const id = trackId!;
 	// Seed metadata for tracks that got their marks before metadata caching existed
 	if (metaStore.tracks[id] === undefined && marksStore.tracks[id] !== undefined && hasMarks(normalizeMarks(marksStore.tracks[id]))) cacheMeta(id);
+	if (pendingLoop !== undefined) {
+		if (pendingLoop.id === id) {
+			loop = { trackId: id, start: pendingLoop.start, end: pendingLoop.end, restartAt: 0 };
+		}
+		pendingLoop = undefined;
+	}
 	if (pendingJump !== undefined && pendingJump.id === id) {
 		const jump = pendingJump;
 		pendingJump = undefined;
@@ -211,7 +222,11 @@ function loopKey(): boolean {
 	const existing = checkpointTimeAt(points, position);
 	const end = existing ?? roundMarkerTime(position);
 	if (end - start < LOOP_MIN_SPAN_S) return true;
-	if (existing === undefined) saveMarks(trackId, addMarker(marks, end));
+	let next = marks;
+	if (existing === undefined) next = addMarker(next, end);
+	// Save the loop on the track so it can be re-activated later (loop chips / Alt+L)
+	next = addLoop(next, start, end);
+	if (next !== marks) saveMarks(trackId, next);
 	loop = { trackId, start, end, restartAt: 0 };
 	loopAnchor = undefined;
 	requestDraw();
@@ -227,6 +242,49 @@ function stopLoopKey(): boolean {
 	requestDraw();
 	trace.log("loop stopped (markers kept)");
 	return true;
+}
+
+/** Activate the next saved loop on the current track (wraps around), seeking to its start. */
+function cycleLoop(): boolean {
+	if (trackId === undefined || duration <= 0) return false;
+	const saved = marksFor(trackId).loops ?? [];
+	const next = nextLoop(saved, loop !== undefined && loop.trackId === trackId ? loop : undefined);
+	if (next === undefined) return false;
+	loop = { trackId, start: next.start, end: next.end, restartAt: 0 };
+	loopAnchor = undefined;
+	seekTo(next.start);
+	requestDraw();
+	trace.log(`loop ${formatTime(next.start)}–${formatTime(next.end)} (saved)`);
+	return true;
+}
+
+/** Delete a saved loop region from a track; its markers stay. */
+function removeTrackLoop(id: string, region: LoopRegion) {
+	const marks = marksFor(id);
+	const next = removeLoop(marks, region.start, region.end);
+	if (next === marks) return;
+	if (
+		loop !== undefined &&
+		loop.trackId === id &&
+		Math.abs(loop.start - region.start) <= LOOP_POSITION_TOLERANCE &&
+		Math.abs(loop.end - region.end) <= LOOP_POSITION_TOLERANCE
+	)
+		loop = undefined;
+	saveMarks(id, next);
+}
+
+/** Play a track straight into a saved loop region (Marked tracks loop chip). */
+function playMarkedLoop(id: string, region: LoopRegion) {
+	if (String(currentItem?.id) === id) {
+		loopAnchor = undefined;
+		loop = { trackId: id, start: region.start, end: region.end, restartAt: 0 };
+		seekTo(region.start);
+		if (!PlayState.playing) PlayState.play();
+		requestDraw();
+		return;
+	}
+	pendingLoop = { id, start: region.start, end: region.end };
+	playMarkedTrack(id, region.start);
 }
 
 // #endregion
@@ -369,15 +427,17 @@ function saveMarks(id: string, next: TrackMarks, pushUndo = true) {
 /** Clear marks on a track from the Marked tracks page; goes through saveMarks so undo covers it. */
 function clearTrackMarks(id: string, what: "markers" | "cues" | "all"): void {
 	const marks = marksFor(id);
+	// Saved loops are separate from cues/markers and stay until removed from a loop chip
+	const keepLoops = marks.loops === undefined ? {} : { loops: marks.loops.map((loop) => ({ ...loop })) };
 	if (what === "all") {
-		if (hasMarks(marks)) saveMarks(id, emptyMarks());
+		if (hasMarks(marks)) saveMarks(id, { ...emptyMarks(), ...keepLoops });
 		return;
 	}
 	if (what === "markers") {
-		if (marks.markers.length > 0) saveMarks(id, { slots: [...marks.slots], markers: [] });
+		if (marks.markers.length > 0) saveMarks(id, { slots: [...marks.slots], markers: [], ...keepLoops });
 		return;
 	}
-	if (marks.slots.some((slot) => slot !== null)) saveMarks(id, { slots: emptyMarks().slots, markers: [...marks.markers] });
+	if (marks.slots.some((slot) => slot !== null)) saveMarks(id, { slots: emptyMarks().slots, markers: [...marks.markers], ...keepLoops });
 }
 
 /** Promote markers to hot cues from the Marked tracks page; goes through saveMarks so undo covers it. */
@@ -1646,7 +1706,7 @@ function clearMarkers(): boolean {
 	if (trackId === undefined) return false;
 	const marks = marksFor(trackId);
 	if (marks.markers.length === 0) return false;
-	saveMarks(trackId, { slots: [...marks.slots], markers: [] });
+	saveMarks(trackId, { slots: [...marks.slots], markers: [], ...(marks.loops === undefined ? {} : { loops: marks.loops.map((loop) => ({ ...loop })) }) });
 	return true;
 }
 
@@ -1654,7 +1714,7 @@ function clearHotCues(): boolean {
 	if (trackId === undefined) return false;
 	const marks = marksFor(trackId);
 	if (!marks.slots.some((slot) => slot !== null)) return false;
-	saveMarks(trackId, { slots: emptyMarks().slots, markers: [...marks.markers] });
+	saveMarks(trackId, { slots: emptyMarks().slots, markers: [...marks.markers], ...(marks.loops === undefined ? {} : { loops: marks.loops.map((loop) => ({ ...loop })) }) });
 	return true;
 }
 
@@ -1662,7 +1722,7 @@ function clearAllMarks(): boolean {
 	if (trackId === undefined) return false;
 	const marks = marksFor(trackId);
 	if (marks.markers.length === 0 && !marks.slots.some((slot) => slot !== null)) return false;
-	saveMarks(trackId, emptyMarks());
+	saveMarks(trackId, { ...emptyMarks(), ...(marks.loops === undefined ? {} : { loops: marks.loops.map((loop) => ({ ...loop })) }) });
 	return true;
 }
 
@@ -1738,6 +1798,12 @@ function registerShortcuts() {
 		keys: "Shift+L",
 		label: "Stop the A-B loop (keeps its markers)",
 		action: () => (settings.hotkeys ? stopLoopKey() : false),
+	});
+	Shortcut.register(unloads, {
+		id: "waveform-seekbar.loop.next",
+		keys: "Alt+L",
+		label: "Cycle saved loops on the current track",
+		action: () => (settings.hotkeys ? cycleLoop() : false),
 	});
 	// Jump between every marker and hot cue on the track. Alt+Arrow is the default because
 	// PlayerKeyScroller (the shift+arrow skip plugin) owns Shift+ArrowLeft/Right.
@@ -1871,6 +1937,8 @@ initMarkedTracksPage(unloads, {
 	onSetCueLabel: setTrackCueLabel,
 	onPromote: promoteTrackMarkers,
 	onRegeneratePeaks: regeneratePeakCache,
+	onPlayLoop: playMarkedLoop,
+	onRemoveLoop: removeTrackLoop,
 });
 
 // #endregion

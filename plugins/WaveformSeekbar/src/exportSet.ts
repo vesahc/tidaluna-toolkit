@@ -430,10 +430,11 @@ export function mergeCueSet(existingMarks: Record<string, TrackMarks>, existingM
 			if (marker.label !== undefined && marker.label !== "") m.label = marker.label;
 			return m;
 		});
+		const prevMarks = existingMarks[track.id];
 		const nextMarks: TrackMarks = { slots, markers };
 		if (anyLabel) nextMarks.slotLabels = labels;
-
-		const prevMarks = existingMarks[track.id];
+		// Saved loops are not part of the cue-set format; keep the track's local ones
+		if (prevMarks?.loops !== undefined && prevMarks.loops.length > 0) nextMarks.loops = prevMarks.loops.map((loop) => ({ ...loop }));
 		const hadMarks = prevMarks !== undefined && (prevMarks.markers.length > 0 || prevMarks.slots.some((s) => s !== null));
 		const sameMarks =
 			prevMarks !== undefined &&

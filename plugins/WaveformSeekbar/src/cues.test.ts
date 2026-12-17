@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
 	CHECKPOINT_TOLERANCE,
 	SLOTS,
+	addLoop,
 	addMarker,
 	checkpoints,
 	clearSlot,
@@ -19,6 +20,7 @@ import {
 	nextCheckpoint,
 	normalizeMarks,
 	promoteMarkers,
+	removeLoop,
 	removeMarkerAt,
 	setMarkerLabel,
 	setSlot,
@@ -272,6 +274,37 @@ test("promoteMarkers fills the lowest free slots, earliest markers first, and le
 	for (let s = 1; s <= SLOTS; s++) full = setSlot(full, s, s);
 	const blocked = addMarker(full, 99, "x");
 	assert.equal(promoteMarkers(blocked), blocked);
+});
+
+test("addLoop/removeLoop keep saved loops sorted, deduped and drop empty fields", () => {
+	let marks = emptyMarks();
+	marks = addLoop(marks, 30.0004, 45);
+	marks = addLoop(marks, 10, 20);
+	assert.deepEqual(marks.loops, [
+		{ start: 10, end: 20 },
+		{ start: 30, end: 45 },
+	]);
+	// duplicate and invalid bounds are no-ops
+	assert.equal(addLoop(marks, 10, 20), marks);
+	assert.equal(addLoop(marks, 20, 10), marks);
+	marks = removeLoop(marks, 10, 20);
+	assert.deepEqual(marks.loops, [{ start: 30, end: 45 }]);
+	assert.equal(removeLoop(marks, 1, 2), marks);
+	assert.equal(removeLoop(removeLoop(marks, 30, 45), 30, 45).loops, undefined);
+});
+
+test("marker and cue edits carry saved loops, and loops alone count as marks", () => {
+	let marks = addLoop(addMarker(emptyMarks(), 10), 10, 30);
+	marks = setSlot(marks, 1, 5);
+	marks = setMarkerLabel(marks, 0, "A");
+	marks = moveMarker(marks, 0, 12);
+	marks = addMarker(marks, 40);
+	marks = removeMarkerAt(marks, 1);
+	assert.deepEqual(marks.loops, [{ start: 10, end: 30 }]);
+	const loopsOnly = { ...emptyMarks(), loops: [{ start: 1, end: 2 }] };
+	assert.equal(hasMarks(loopsOnly), true);
+	assert.deepEqual(normalizeMarks(loopsOnly).loops, [{ start: 1, end: 2 }]);
+	assert.deepEqual(normalizeMarks({ loops: [{ start: 5, end: 5 }, { start: 1, end: 2 }, { start: 1, end: 2 }, { start: "x", end: 2 }] }).loops, [{ start: 1, end: 2 }]);
 });
 
 test("nearestMark picks the closest mark, hot cue winning ties, and honours maxDistance", () => {

@@ -65,3 +65,16 @@ export function checkpointTimeAt(points: readonly number[], position: number, to
 export function roundMarkerTime(time: number): number {
 	return Math.round(time * 1000) / 1000;
 }
+
+/**
+ * The saved loop after `current` in the list, wrapping around; the first loop when none is
+ * active or the active one is not in the list. Undefined when there are no saved loops.
+ */
+export function nextLoop(loops: readonly LoopRange[], current: LoopRange | undefined): LoopRange | undefined {
+	if (loops.length === 0) return undefined;
+	if (current === undefined) return loops[0];
+	const index = loops.findIndex(
+		(loop) => Math.abs(loop.start - current.start) <= LOOP_POSITION_TOLERANCE && Math.abs(loop.end - current.end) <= LOOP_POSITION_TOLERANCE,
+	);
+	return loops[(index + 1) % loops.length];
+}
