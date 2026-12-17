@@ -47,8 +47,8 @@ and **hot cues** per track.
   into hot cues in the lowest free slots (never overwriting an occupied slot; a marker's label
   moves to its new hot cue; markers that
   don't fit stay markers; undoable with `Cmd`/`Ctrl`+`Z`). Sort by title, artist, recently edited, date added, date published, BPM, key,
-  duration or most marks, with an arrow button to flip ascending/descending. Filter with free text or tokens (`tag:drums`, `label:drop` on cue or marker labels, `genre:funk`,
-  `key:8A`, `key:7A-9A` Camelot range, `compat:8A` harmonic neighbours, `bpm:85-110`, `has:cues`, `has:markers`, `has:label`, `added:2026-12`, `published:2019`).
+  duration or most marks, with an arrow button to flip ascending/descending. Filter with free text or tokens (`tag:drums` prefix as you type, `label:drop` on cue or marker labels, `artist:name`, `title:text`, `id:`, `genre:funk`,
+  `key:8A`, `key:7A-9A` Camelot range, `compat:8A` harmonic neighbours, `bpm:85-110` or `bpm:>=100`, `duration:120-300` or `duration:>3:00`, `has:cues|markers|tags|label|key|bpm|genre|published`, `added:2026-12`, `updated:>=2026-01`, `published:2019..2024`); typing a field token shows as-you-type value suggestions from the marked tracks (`tag:ba` → `tag:bass`).
   Right-click a row to play it, find compatible keys, pin it to a view, or clear its hot
   cues, markers or both (undoable with `Cmd`/`Ctrl`+`Z`). Key is colour-coded per Camelot wheel position (B brighter than A) and
   BPM runs blue → green → orange as tempo rises. Add comma-separated manual tags per track
@@ -70,6 +70,24 @@ and **hot cues** per track.
   `Playlist from view…` to take every track currently shown, or right-click a row →
   `Add to playlist…`. The dialog creates a new unlisted playlist with those tracks in list
   order or appends them to one of your existing playlists.
+- **Linked playlist** — `Linked playlist…` on the action bar (after `Playlist from view…`)
+  keeps a TIDAL playlist in sync with all marked tracks, or with the saved view that is
+  active when you open the dialog. Creating one defaults the name to `Marked Tracks` (or the
+  view's name) and reuses an existing playlist with that name instead of duplicating it.
+  Any track that gets a marker, hot cue or loop is added; the playlist is read fresh before
+  every add so tracks already in it are skipped (linking an old playlist never re-adds or
+  removes tracks unless you turn on the removal switch). Options per link: remove tracks
+  from the playlist when they leave the scope (off for existing playlists, on for playlists
+  the link creates), add new tracks to the top instead of the end, and move a track that is
+  already in the playlist to the top/end when it is marked so its date added updates (off by
+  default). Rows show a badge with each linked playlist that contains them and a dashed
+  `not in <playlist>` badge when a track
+  in the scope is missing (before the next sync or after a rejected add). The canvas dialog
+  has `Sync now` to reconcile immediately and `Unlink…` to stop syncing, with choices to keep the
+  playlist, remove the linked (scope) tracks from it, or delete the playlist on TIDAL; the status line reports added/removed tracks and any TIDAL rejected
+  (unavailable). Linked views show a small cyan dot next to their chip; deleting a view
+  unlinks its playlist, and `Backup data…` / `Restore backup…` include the linked-playlist
+  targets.
 - **Export cue sets** — `Export view…` (every track currently shown), `Export all…` (every
   marked track on this machine, in the current sort order, ignoring filter and saved view),
   `Export selection…` (ticked rows) or right-click a row → `Export cue set…` opens a dialog

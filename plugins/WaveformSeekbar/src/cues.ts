@@ -679,17 +679,74 @@ export function sortMarkedRows(rows: MarkedTrackRow[], sort: MarkedSort = "title
 	return sorted;
 }
 
-function bpmMatches(bpm: number | undefined, spec: string): boolean {
-	if (bpm === undefined) return false;
-	const range = /^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)$/.exec(spec);
-	if (range !== null) {
-		const min = Number(range[1]);
-		const max = Number(range[2]);
-		return bpm >= min && bpm <= max;
+/** Numeric spec: `85-110` / `85..110`, `>=85`, `>85`, `<=110`, `<110`, or an exact value. */
+function rangeCompare(actual: number, spec: string, parse: (part: string) => number = Number): boolean {
+	const op = /^(>=|<=|>|<)\s*(.+)$/.exec(spec);
+	if (op !== null) {
+		const target = parse(op[2]!.trim());
+		if (!Number.isFinite(target)) return false;
+		switch (op[1]) {
+			case ">=":
+				return actual >= target;
+			case "<=":
+				return actual <= target;
+			case ">":
+				return actual > target;
+			default:
+				return actual < target;
+		}
 	}
-	const exact = Number(spec);
+	const range = /^(.+?)\s*(?:-|\.\.)\s*(.+)$/.exec(spec);
+	if (range !== null) {
+		const min = parse(range[1]!.trim());
+		const max = parse(range[2]!.trim());
+		if (!Number.isFinite(min) || !Number.isFinite(max)) return false;
+		return actual >= min && actual <= max;
+	}
+	const exact = parse(spec);
 	if (!Number.isFinite(exact)) return false;
-	return Math.abs(bpm - exact) < 0.5;
+	return Math.abs(actual - exact) < 0.5;
+}
+
+function bpmMatches(bpm: number | undefined, spec: string): boolean {
+	return bpm !== undefined && rangeCompare(bpm, spec);
+}
+
+/** Duration spec in seconds or `m:ss` (e.g. `3:30`, `180-240`, `>=180`, `>3:00`). */
+function durationMatches(duration: number, spec: string): boolean {
+	if (duration <= 0) return false;
+	return rangeCompare(duration, spec, (part) => {
+		const time = /^(\d+):(\d{1,2})$/.exec(part);
+		if (time !== null) return Number(time[1]) * 60 + Number(time[2]);
+		return Number(part);
+	});
+}
+
+/** Date spec (YYYY, YYYY-MM or YYYY-MM-DD): `2019..2024`, `>=2024-01`, `<2020`, or a substring match. */
+function dateMatches(date: string | undefined, spec: string): boolean {
+	if (date === undefined || date === "") return false;
+	const value = date.toLowerCase();
+	const op = /^(>=|<=|>|<)\s*(.+)$/.exec(spec);
+	if (op !== null) {
+		const target = op[2]!.trim();
+		switch (op[1]) {
+			case ">=":
+				return value >= target;
+			case "<=":
+				return value.slice(0, target.length) <= target;
+			case ">":
+				return value > target;
+			default:
+				return value < target;
+		}
+	}
+	const range = /^(.+?)\.\.(.+)$/.exec(spec);
+	if (range !== null) {
+		const min = range[1]!.trim();
+		const max = range[2]!.trim();
+		return value >= min && value.slice(0, max.length) <= max;
+	}
+	return value.includes(spec);
 }
 
 function rowMatchesToken(row: MarkedTrackRow, token: string): boolean {
@@ -700,9 +757,15 @@ function rowMatchesToken(row: MarkedTrackRow, token: string): boolean {
 		if (value !== "") {
 			switch (field) {
 				case "tag":
-					return row.tags.some((tag) => tag.toLowerCase() === value);
+					return row.tags.some((tag) => tag.toLowerCase().startsWith(value));
 				case "label":
 					return row.chips.some((chip) => (chip.label ?? "").toLowerCase().includes(value));
+				case "artist":
+					return row.artist.toLowerCase().includes(value);
+				case "title":
+					return row.title.toLowerCase().includes(value);
+				case "id":
+					return row.id.toLowerCase().includes(value);
 				case "genre":
 					return (row.genre ?? "").toLowerCase().includes(value);
 				case "key":
@@ -716,23 +779,34 @@ function rowMatchesToken(row: MarkedTrackRow, token: string): boolean {
 				}
 				case "bpm":
 					return bpmMatches(row.bpm, value);
+				case "duration":
+					return durationMatches(row.duration, value);
 				case "has":
 					if (value === "cues") return row.chips.some((chip) => chip.kind === "slot");
 					if (value === "markers") return row.chips.some((chip) => chip.kind === "marker");
 					if (value === "tags") return row.tags.length > 0;
 					if (value === "label" || value === "labels") return row.chips.some((chip) => (chip.label ?? "") !== "");
+					if (value === "key" || value === "camelot") return row.key !== undefined;
+					if (value === "bpm") return row.bpm !== undefined;
+					if (value === "genre") return row.genre !== undefined;
+					if (value === "published") return row.publishedAt !== undefined;
 					return false;
 				case "added":
-					return row.addedAt !== undefined && dayStamp(row.addedAt).includes(value);
+					return dateMatches(row.addedAt !== undefined ? dayStamp(row.addedAt) : undefined, value);
+				case "updated":
+					return dateMatches(row.updatedAt !== undefined ? dayStamp(row.updatedAt) : undefined, value);
 				case "published":
-					return (row.publishedAt ?? "").toLowerCase().includes(value);
+					return dateMatches(row.publishedAt, value);
 				default:
 					break; // unknown prefix: treat the whole token as text
 			}
 		}
 	}
 	const labels = row.chips.map((chip) => chip.label ?? "").join(" ");
-	const haystack = `${row.title} ${row.artist} ${row.id} ${row.genre ?? ""} ${row.tags.join(" ")} ${row.key ?? ""} ${labels}`.toLowerCase();
+	const bpm = row.bpm !== undefined ? `${row.bpm} ${Math.round(row.bpm)}` : "";
+	const duration = row.duration > 0 ? `${row.duration} ${formatTime(row.duration)}` : "";
+	const dates = [row.publishedAt ?? "", row.addedAt !== undefined ? dayStamp(row.addedAt) : "", row.updatedAt !== undefined ? dayStamp(row.updatedAt) : ""].join(" ");
+	const haystack = `${row.title} ${row.artist} ${row.id} ${row.genre ?? ""} ${row.tags.join(" ")} ${row.key ?? ""} ${labels} ${bpm} ${duration} ${dates}`.toLowerCase();
 	return haystack.includes(token);
 }
 
@@ -757,11 +831,88 @@ export function collectMarkerLabels(tracks: Record<string, TrackMarks>): string[
 	return out.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
 }
 
-/** Rows matching every whitespace-separated token; supports `tag:`, `label:`, `genre:`, `key:`, `bpm:`, `has:`, `added:`, `published:` and free text. */
+/** Rows matching every whitespace-separated token. Fields: `tag:`, `label:`, `artist:`, `title:`, `id:`, `genre:`, `key:`/`camelot:`, `compat:`, `bpm:`, `duration:`, `has:`, `added:`, `updated:`, `published:` and free text. */
 export function filterMarkedRows(rows: MarkedTrackRow[], query: string): MarkedTrackRow[] {
 	const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
 	if (tokens.length === 0) return rows;
 	return rows.filter((row) => tokens.every((token) => rowMatchesToken(row, token)));
+}
+
+/** Distinct values for a filter field, for as-you-type suggestions. */
+function fieldValues(rows: readonly MarkedTrackRow[], field: string): string[] {
+	const seen = new Map<string, string>();
+	const add = (value: string | undefined) => {
+		const clean = (value ?? "").trim();
+		if (clean === "") return;
+		const key = clean.toLowerCase();
+		if (!seen.has(key)) seen.set(key, clean);
+	};
+	for (const row of rows) {
+		switch (field) {
+			case "tag":
+				for (const tag of row.tags) add(tag);
+				break;
+			case "label":
+				for (const chip of row.chips) add(chip.label);
+				break;
+			case "artist":
+				add(row.artist);
+				break;
+			case "title":
+				add(row.title);
+				break;
+			case "genre":
+				add(row.genre);
+				break;
+			case "key":
+			case "camelot":
+				add(row.camelot);
+				add(row.musical);
+				break;
+			case "bpm":
+				if (row.bpm !== undefined) add(String(Math.round(row.bpm)));
+				break;
+			case "has":
+				for (const option of ["cues", "markers", "tags", "label", "key", "bpm", "genre", "published"]) add(option);
+				break;
+			default:
+				break;
+		}
+	}
+	return [...seen.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+}
+
+/** Every filter field name, for as-you-type prefix suggestions before the colon. */
+const FILTER_FIELDS = ["tag", "label", "artist", "title", "id", "genre", "key", "camelot", "compat", "bpm", "duration", "has", "added", "updated", "published"] as const;
+
+/** Suggestion values for the token currently being typed (e.g. query "tag:b" -> ["tag:bass", ...], "ta" -> ["tag:"]); full input values for a datalist. */
+export function filterSuggestions(rows: readonly MarkedTrackRow[], query: string): string[] {
+	const match = /(\S*)$/.exec(query);
+	const token = match?.[1] ?? "";
+	const colon = token.indexOf(":");
+	const prefix = query.slice(0, query.length - token.length);
+	if (colon <= 0) {
+		const partial = token.toLowerCase();
+		if (partial === "") return [];
+		// Field names first ("ta" -> "tag:"), then values across the searchable fields ("ba" -> "tag:bass", "label:bass");
+		// prefix matches before values that merely contain the letters
+		const out: string[] = FILTER_FIELDS.filter((field) => field.startsWith(partial)).map((field) => `${prefix}${field}:`);
+		const contains: string[] = [];
+		for (const field of ["tag", "label", "artist", "title", "genre", "key", "bpm"]) {
+			for (const value of fieldValues(rows, field)) {
+				const lower = value.toLowerCase();
+				if (lower.startsWith(partial)) out.push(`${prefix}${field}:${value}`);
+				else if (lower.includes(partial)) contains.push(`${prefix}${field}:${value}`);
+			}
+		}
+		return [...out, ...contains].slice(0, 40);
+	}
+	const field = token.slice(0, colon).toLowerCase();
+	const partial = token.slice(colon + 1).toLowerCase();
+	return fieldValues(rows, field)
+		.filter((value) => value.toLowerCase().startsWith(partial) || (partial !== "" && value.toLowerCase().includes(partial)))
+		.slice(0, 60)
+		.map((value) => `${prefix}${field}:${value}`);
 }
 
 /** "3 cues · 5 markers" style summary for a row. */
