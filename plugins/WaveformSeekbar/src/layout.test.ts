@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { alignLift } from "./layout.ts";
+import { alignLift, LIFT_BREATHING_OPTIONS } from "./layout.ts";
+
+test("LIFT_BREATHING_OPTIONS offers the default 8 px among ascending choices", () => {
+	assert.deepEqual([...LIFT_BREATHING_OPTIONS], [0, 4, 8, 12, 16]);
+});
 
 test("alignLift returns 0 when the row is already level with the target", () => {
 	assert.equal(alignLift({ top: 623, height: 40 }, { top: 623, height: 40 }, 603), 0);

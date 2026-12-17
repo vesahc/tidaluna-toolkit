@@ -2,6 +2,7 @@ import { LunaSelectItem, LunaSelectSetting, LunaSettings, LunaSwitchSetting } fr
 
 import React from "react";
 
+import { LIFT_BREATHING_OPTIONS, type LiftBreathing } from "./layout";
 import { setMarkedTracksPageVisible } from "./markedTracksPage";
 import { notifySettingsChanged } from "./runtime";
 import { settings, type ColorMode } from "./settingsStore";
@@ -11,6 +12,7 @@ export const Settings = () => {
 	const [hotkeys, setHotkeys] = React.useState(settings.hotkeys);
 	const [colorMode, setColorMode] = React.useState<ColorMode>(settings.colorMode);
 	const [liftControls, setLiftControls] = React.useState(settings.liftControls);
+	const [liftBreathing, setLiftBreathing] = React.useState(settings.liftBreathing);
 	const [liftRightControls, setLiftRightControls] = React.useState(settings.liftRightControls);
 	const [showMarkedTracks, setShowMarkedTracks] = React.useState(settings.showMarkedTracks);
 	const [zoom, setZoom] = React.useState(settings.zoom);
@@ -100,6 +102,18 @@ export const Settings = () => {
 					notifySettingsChanged();
 				}}
 			/>
+			<LunaSelectSetting
+				title="Extra lift above the rail"
+				value={String(liftBreathing)}
+				onChange={(e) => {
+					setLiftBreathing((settings.liftBreathing = Number(e.target.value) as LiftBreathing));
+					notifySettingsChanged();
+				}}
+			>
+				{LIFT_BREATHING_OPTIONS.map((px) => (
+					<LunaSelectItem key={px} value={String(px)} children={px === 0 ? "None — just clear the rail" : `${px} px${px === 8 ? " (default)" : ""}`} />
+				))}
+			</LunaSelectSetting>
 			<LunaSwitchSetting
 				title="Lift right-side controls"
 				desc="In the Now Playing view, lift the right-side controls (thumb feedback, queue, sound output, volume, compact mode, quality badge) level with the playback buttons and extend the waveform rail into the freed space. Turn off to keep TIDAL's own placement and seekbar width."

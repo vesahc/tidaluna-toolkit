@@ -52,8 +52,6 @@ export const unloads = new Set<LunaUnload>();
 const PEAKS_N = PEAK_BUCKETS;
 /** When the rail can't find the footer/progress bar it retries this often (ms). */
 const LOOKUP_INTERVAL_MS = 500;
-/** Breathing room (px) left between the lifted playback / right-side rows and the rail top. */
-const CONTROLS_CLEARANCE_LIFT = 8;
 
 // #region Track state
 
@@ -923,7 +921,7 @@ function layoutRail(): boolean {
 			const unliftedBottom = cr.bottom + shift;
 			const maxShift = Math.max(0, Math.floor(unliftedTop - footerRect.top - 2));
 			const clearance = Math.max(0, Math.ceil(unliftedBottom + 2 - canvasTop));
-			const target = Math.min(clearance + CONTROLS_CLEARANCE_LIFT, maxShift);
+			const target = Math.min(clearance + settings.liftBreathing, maxShift);
 			controlsShift = applyShift(controlsShift, controlsEl, target - shift);
 		} else {
 			// Lifting turned off: put TIDAL's playback controls back where they were
@@ -1103,7 +1101,7 @@ function frame() {
 		needsDraw = true;
 	}
 	// React to settings toggles even while paused
-	const settingsKey = `${settings.enabled}|${settings.colorMode}|${settings.liftControls}|${settings.liftRightControls}`;
+	const settingsKey = `${settings.enabled}|${settings.colorMode}|${settings.liftControls}|${settings.liftBreathing}|${settings.liftRightControls}`;
 	if (settingsKey !== lastSettingsKey) {
 		lastSettingsKey = settingsKey;
 		needsDraw = true;

@@ -4,6 +4,10 @@ export interface VerticalBox {
 	height: number;
 }
 
+/** Extra breathing room (px) choices above the rail for the lifted playback row. */
+export const LIFT_BREATHING_OPTIONS = [0, 4, 8, 12, 16] as const;
+export type LiftBreathing = (typeof LIFT_BREATHING_OPTIONS)[number];
+
 /**
  * Extra translateY (px, negative = back down) needed to line up `row`'s vertical centre with
  * `target`'s. It is a delta against the row's current lift, so it settles to 0 once aligned and

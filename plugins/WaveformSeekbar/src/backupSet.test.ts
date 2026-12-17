@@ -68,9 +68,9 @@ test("applyBackup replaces backup tracks, keeps local-only ones, merges views by
 });
 
 test("backup includes settings, sanitises them and applies them on restore", () => {
-	const withSettings = buildBackup({ ...stores(), settings: { enabled: true, hotkeys: false, colorMode: "mono", liftControls: true, liftRightControls: false, showMarkedTracks: false, zoom: true } });
-	assert.deepEqual(withSettings.data.settings, { enabled: true, hotkeys: false, colorMode: "mono", liftControls: true, liftRightControls: false, showMarkedTracks: false, zoom: true });
-	const parsed = parseBackup(JSON.stringify({ format: "tidaluna-backup", version: 1, data: { marks: {}, meta: {}, views: [], settings: { hotkeys: false, colorMode: "bogus", zoom: "yes", extra: 1 } } }));
+	const withSettings = buildBackup({ ...stores(), settings: { enabled: true, hotkeys: false, colorMode: "mono", liftControls: true, liftBreathing: 12, liftRightControls: false, showMarkedTracks: false, zoom: true } });
+	assert.deepEqual(withSettings.data.settings, { enabled: true, hotkeys: false, colorMode: "mono", liftControls: true, liftBreathing: 12, liftRightControls: false, showMarkedTracks: false, zoom: true });
+	const parsed = parseBackup(JSON.stringify({ format: "tidaluna-backup", version: 1, data: { marks: {}, meta: {}, views: [], settings: { hotkeys: false, colorMode: "bogus", zoom: "yes", liftBreathing: 7, extra: 1 } } }));
 	assert.ok(parsed.ok);
 	if (!parsed.ok) return;
 	assert.deepEqual(parsed.doc.data.settings, { hotkeys: false }, "bad values/unknown keys dropped; settings-only backup accepted");

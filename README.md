@@ -193,6 +193,7 @@ Luna Settings → Plugins → Waveform Seekbar:
 - **Cue and marker hotkeys** — on/off for every shortcut below.
 - **Colours** — power ramp (light cyan → dark teal), TidaLuna accent `#31d8ff`, or monochrome.
 - **Lift playback controls** — move TIDAL's playback buttons up to clear the rail with a little extra breathing room (off keeps TIDAL's layout untouched).
+- **Extra lift above the rail** — how much breathing room to leave above the rail when lifting the controls: just clear the rail, or 4 / 8 (default) / 12 / 16 px (capped so the row never leaves the footer).
 - **Lift right-side controls** — in the Now Playing view, lift the right-side controls (thumb feedback, queue, sound output, volume, compact mode, quality badge) level with the playback buttons and extend the waveform rail into the freed space (off keeps TIDAL's placement and seekbar width).
 - **Marked tracks page** — off hides the Marked tracks tab and its profile-menu entry and pauses background metadata lookups for the page; marks, metadata, tags and saved views stay in storage and come back when re-enabled.
 - **Wheel zoom** — on/off for wheel/trackpad zoom over the rail; off ignores scrolling over the rail and keeps the whole track in view.
