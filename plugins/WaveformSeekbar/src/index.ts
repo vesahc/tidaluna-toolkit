@@ -275,6 +275,13 @@ function setTrackTags(id: string, tags: string[]): void {
 	notifyMarksChanged();
 }
 
+/** Rename a marker's label from the Marked tracks page; goes through saveMarks so undo covers it. */
+function setTrackMarkerLabel(id: string, markerIndex: number, label: string | undefined): void {
+	const marks = marksFor(id);
+	const next = setMarkerLabel(marks, markerIndex, label);
+	if (next !== marks) saveMarks(id, next);
+}
+
 function undoMarks(): boolean {
 	const entry = undoStack.pop();
 	if (entry === undefined) return false;
@@ -1323,7 +1330,7 @@ registerShortcuts();
 
 // #region Marked tracks page
 
-initMarkedTracksPage(unloads, { onPlay: playMarkedTrack, onClear: clearTrackMarks, onSetTags: setTrackTags });
+initMarkedTracksPage(unloads, { onPlay: playMarkedTrack, onClear: clearTrackMarks, onSetTags: setTrackTags, onSetLabel: setTrackMarkerLabel });
 
 // #endregion
 
