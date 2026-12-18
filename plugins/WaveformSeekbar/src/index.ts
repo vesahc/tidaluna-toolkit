@@ -3,7 +3,9 @@ import { getPlaybackInfo, ipcRenderer, MediaItem, PlayState, Shortcut } from "@l
 import React from "react";
 
 import {
+	addLoop,
 	addMarker,
+	checkpoints,
 	clearSlot,
 	emptyMarks,
 	formatTime,
@@ -18,6 +20,7 @@ import {
 	normalizeMarks,
 	normalizeTags,
 	promoteMarkers,
+	removeLoop,
 	removeMarkerAt,
 	setMarkerLabel,
 	setSlot,
@@ -25,6 +28,7 @@ import {
 	slotForKey,
 	keyForSlot,
 	type MarkTarget,
+	type LoopRegion,
 	type TrackMarks,
 	type TrackMeta,
 } from "./cues";
@@ -33,6 +37,7 @@ import { fetchTrackGenresV2 } from "./genres";
 import { resolveDigitChord } from "./keys";
 import { alignLift, effectiveTimePlacement, extendLeftEdge, MAX_FOOTER_GROWTH, STACK_MIDDLE_MARGIN, stackTopOffset, stackedFooterHeight } from "./layout";
 import { scheduleLinkedSync } from "./linkedPlaylists";
+import { checkpointTimeAt, leavesLoopRange, loopBoundsExist, loopShouldRestart, LOOP_MIN_SPAN_S, LOOP_POSITION_TOLERANCE, LOOP_RESTART_GUARD_MS, nextLoop, roundMarkerTime, type LoopAnchor, type LoopState } from "./loop";
 import { marksStore, metaStore, notifyMarksChanged } from "./marksStore";
 import { initMarkedTracksPage, setMarkedTracksPageVisible } from "./markedTracksPage";
 import { LABEL_BAND, MARKER_HIT_PX, RAIL_HEIGHT, TIME_GUTTER_PX, columnCount, fractionAtX, markIndexAtX, paintRail, railBands, type MarkerGlyph, type RailColors, type TimePlacement } from "./paint";
@@ -71,6 +76,8 @@ let currentItem: MediaItem | undefined;
 let duration = 0;
 /** Track to seek in once the player transitions to it (clicked from the Marked tracks page). */
 let pendingJump: { id: string; time: number } | undefined;
+/** Saved loop to activate once the player transitions to its track (clicked loop chip). */
+let pendingLoop: (LoopRegion & { id: string }) | undefined;
 
 function setTrack(item: MediaItem | undefined) {
 	closeLabelEditor(false);
@@ -82,6 +89,8 @@ function setTrack(item: MediaItem | undefined) {
 	hoverFrac = null;
 	viewport = FULL_VIEWPORT;
 	viewportPinned = false;
+	loop = undefined;
+	loopAnchor = undefined;
 	// The new track starts at 0: don't carry the previous track's position (or jump target) over
 	// until the player's first media.currenttime signal for it arrives
 	lastPosition = 0;
@@ -92,6 +101,12 @@ function setTrack(item: MediaItem | undefined) {
 	const id = trackId!;
 	// Seed metadata for tracks that got their marks before metadata caching existed
 	if (metaStore.tracks[id] === undefined && marksStore.tracks[id] !== undefined && hasMarks(normalizeMarks(marksStore.tracks[id]))) cacheMeta(id);
+	if (pendingLoop !== undefined) {
+		if (pendingLoop.id === id) {
+			loop = { trackId: id, start: pendingLoop.start, end: pendingLoop.end, restartAt: 0 };
+		}
+		pendingLoop = undefined;
+	}
 	if (pendingJump !== undefined && pendingJump.id === id) {
 		const jump = pendingJump;
 		pendingJump = undefined;
@@ -115,13 +130,24 @@ function setTrack(item: MediaItem | undefined) {
 // position in seconds; between signals extrapolate from when it arrived.
 let lastPosition = 0;
 let lastSignalAt = 0;
+/** Active A-B loop on the current track (between the two markers dropped with L), if any. */
+let loop: LoopState | undefined;
+/** First `L` pressed and its start marker placed; the next `L` places the end and starts the loop. */
+let loopAnchor: LoopAnchor | undefined;
+/** Drag-to-seek fraction (0..1) while the pointer is scrubbing the rail, otherwise null. */
+let scrubFrac: number | null = null;
 
 ipcRenderer.on(unloads, "client.playback.playersignal", (data: { signal?: string; time?: string | number }) => {
 	if (data.signal !== "media.currenttime") return;
 	const t = Number(data.time);
 	if (!Number.isFinite(t)) return;
+	const now = performance.now();
+	// A signal carrying a pre-jump position can arrive just after the loop restarted; ignore
+	// it so the extrapolated playhead stays at the loop start instead of jumping back past the end
+	if (loop !== undefined && loop.trackId === trackId && t >= loop.end && now - loop.restartAt < LOOP_RESTART_GUARD_MS) return;
 	lastPosition = t;
-	lastSignalAt = performance.now();
+	lastSignalAt = now;
+	maybeRestartLoop(t);
 });
 
 function livePosition(): number {
@@ -134,6 +160,131 @@ function livePosition(): number {
 	if (elapsed > MAX_EXTRAPOLATION_MS && playerPlausible) return playerTime;
 	if (!PlayState.playing) return lastPosition || (Number.isFinite(playerTime) ? playerTime : 0);
 	return positionAt(lastPosition, elapsed, true, duration);
+}
+
+/** Jump from the loop end back to its start, holding the playhead there until the next signal. */
+function restartLoop() {
+	if (loop === undefined) return;
+	const now = performance.now();
+	PlayState.seek(loop.start);
+	lastPosition = loop.start;
+	lastSignalAt = now;
+	loop.restartAt = now;
+	requestDraw();
+}
+
+/** Called with the latest playhead time: restarts the active A-B loop once it reaches its end. */
+function maybeRestartLoop(position: number) {
+	if (loop === undefined || trackId === undefined || loop.trackId !== trackId) return;
+	if (!PlayState.playing || scrubFrac !== null) return;
+	if (!loopShouldRestart(position, loop, loop.restartAt, performance.now())) return;
+	restartLoop();
+}
+
+/**
+ * `L` starts a loop by dropping a marker at the playhead; the second `L` drops the end
+ * marker and loops between the two. A mark already under the playhead is reused instead of
+ * duplicated. Pressing `L` while a loop is running starts a new loop (its start mark is
+ * dropped and the old loop ends). Returns false only when there is no track to mark.
+ */
+function loopKey(): boolean {
+	if (trackId === undefined || duration <= 0) return false;
+	const position = Math.min(duration, Math.max(0, livePosition()));
+	const marks = marksFor(trackId);
+	const points = checkpoints(marks).map((cp) => cp.time);
+	if (loopAnchor === undefined || loopAnchor.trackId !== trackId) {
+		// First L: place the start mark and wait for the end
+		loop = undefined;
+		const existing = checkpointTimeAt(points, position);
+		const start = existing ?? roundMarkerTime(position);
+		if (existing === undefined) saveMarks(trackId, addMarker(marks, start));
+		loopAnchor = { trackId, start };
+		requestDraw();
+		trace.log(`loop start ${formatTime(start)}`);
+		return true;
+	}
+	// Second L: place the end mark and start looping between the two
+	const start = loopAnchor.start;
+	if (position - start < LOOP_MIN_SPAN_S) {
+		if (position < start - LOOP_POSITION_TOLERANCE) {
+			// Playhead moved back before the pending start: this L becomes the new start
+			const existing = checkpointTimeAt(points, position);
+			const freshStart = existing ?? roundMarkerTime(position);
+			if (existing === undefined) saveMarks(trackId, addMarker(marks, freshStart));
+			loopAnchor = { trackId, start: freshStart };
+			requestDraw();
+			trace.log(`loop start ${formatTime(freshStart)}`);
+			return true;
+		}
+		trace.log(`loop end ignored: playhead must be ${LOOP_MIN_SPAN_S}s past the start`);
+		return true;
+	}
+	const existing = checkpointTimeAt(points, position);
+	const end = existing ?? roundMarkerTime(position);
+	if (end - start < LOOP_MIN_SPAN_S) return true;
+	let next = marks;
+	if (existing === undefined) next = addMarker(next, end);
+	// Save the loop on the track so it can be re-activated later (loop chips / Alt+L)
+	next = addLoop(next, start, end);
+	if (next !== marks) saveMarks(trackId, next);
+	loop = { trackId, start, end, restartAt: 0 };
+	loopAnchor = undefined;
+	requestDraw();
+	trace.log(`loop ${formatTime(start)}–${formatTime(end)}`);
+	return true;
+}
+
+/** Stop the active loop or pending start without removing the markers it placed. */
+function stopLoopKey(): boolean {
+	if (loop === undefined && loopAnchor === undefined) return false;
+	loop = undefined;
+	loopAnchor = undefined;
+	requestDraw();
+	trace.log("loop stopped (markers kept)");
+	return true;
+}
+
+/** Activate the next saved loop on the current track (wraps around), seeking to its start. */
+function cycleLoop(): boolean {
+	if (trackId === undefined || duration <= 0) return false;
+	const saved = marksFor(trackId).loops ?? [];
+	const next = nextLoop(saved, loop !== undefined && loop.trackId === trackId ? loop : undefined);
+	if (next === undefined) return false;
+	loop = { trackId, start: next.start, end: next.end, restartAt: 0 };
+	loopAnchor = undefined;
+	seekTo(next.start);
+	requestDraw();
+	trace.log(`loop ${formatTime(next.start)}–${formatTime(next.end)} (saved)`);
+	return true;
+}
+
+/** Delete a saved loop region from a track; its markers stay. */
+function removeTrackLoop(id: string, region: LoopRegion) {
+	const marks = marksFor(id);
+	const next = removeLoop(marks, region.start, region.end);
+	if (next === marks) return;
+	if (
+		loop !== undefined &&
+		loop.trackId === id &&
+		Math.abs(loop.start - region.start) <= LOOP_POSITION_TOLERANCE &&
+		Math.abs(loop.end - region.end) <= LOOP_POSITION_TOLERANCE
+	)
+		loop = undefined;
+	saveMarks(id, next);
+}
+
+/** Play a track straight into a saved loop region (Marked tracks loop chip). */
+function playMarkedLoop(id: string, region: LoopRegion) {
+	if (String(currentItem?.id) === id) {
+		loopAnchor = undefined;
+		loop = { trackId: id, start: region.start, end: region.end, restartAt: 0 };
+		seekTo(region.start);
+		if (!PlayState.playing) PlayState.play();
+		requestDraw();
+		return;
+	}
+	pendingLoop = { id, start: region.start, end: region.end };
+	playMarkedTrack(id, region.start);
 }
 
 // #endregion
@@ -251,6 +402,10 @@ async function enrichMeta(id: string, item: MediaItem | undefined) {
 }
 
 function saveMarks(id: string, next: TrackMarks, pushUndo = true) {
+	// Editing other marks keeps the loop; moving or deleting one of its bounds ends it
+	const points = checkpoints(next).map((cp) => cp.time);
+	if (loop !== undefined && loop.trackId === id && !loopBoundsExist(points, loop)) loop = undefined;
+	if (loopAnchor !== undefined && loopAnchor.trackId === id && checkpointTimeAt(points, loopAnchor.start) === undefined) loopAnchor = undefined;
 	if (pushUndo) {
 		undoStack.push({ trackId: id, marks: marksFor(id) });
 		if (undoStack.length > UNDO_LIMIT) undoStack.shift();
@@ -272,15 +427,17 @@ function saveMarks(id: string, next: TrackMarks, pushUndo = true) {
 /** Clear marks on a track from the Marked tracks page; goes through saveMarks so undo covers it. */
 function clearTrackMarks(id: string, what: "markers" | "cues" | "all"): void {
 	const marks = marksFor(id);
+	// Saved loops are separate from cues/markers and stay until removed from a loop chip
+	const keepLoops = marks.loops === undefined ? {} : { loops: marks.loops.map((loop) => ({ ...loop })) };
 	if (what === "all") {
-		if (hasMarks(marks)) saveMarks(id, emptyMarks());
+		if (hasMarks(marks)) saveMarks(id, { ...emptyMarks(), ...keepLoops });
 		return;
 	}
 	if (what === "markers") {
-		if (marks.markers.length > 0) saveMarks(id, { slots: [...marks.slots], markers: [] });
+		if (marks.markers.length > 0) saveMarks(id, { slots: [...marks.slots], markers: [], ...keepLoops });
 		return;
 	}
-	if (marks.slots.some((slot) => slot !== null)) saveMarks(id, { slots: emptyMarks().slots, markers: [...marks.markers] });
+	if (marks.slots.some((slot) => slot !== null)) saveMarks(id, { slots: emptyMarks().slots, markers: [...marks.markers], ...keepLoops });
 }
 
 /** Promote markers to hot cues from the Marked tracks page; goes through saveMarks so undo covers it. */
@@ -361,6 +518,8 @@ function seekTo(time: number) {
 	lastSignalAt = performance.now();
 	// An explicit jump brings the playhead back into the zoomed window
 	viewportPinned = false;
+	// Leaving the looped region by hand ends the loop; seeking inside it keeps it going
+	if (loop !== undefined && leavesLoopRange(time, loop)) loop = undefined;
 	requestDraw();
 }
 
@@ -606,7 +765,6 @@ let rail: HTMLCanvasElement | undefined;
 let lastLookup = 0;
 let rafHandle = 0;
 let hoverFrac: number | null = null;
-let scrubFrac: number | null = null;
 let scrubbed = false;
 // Waveform span inside the canvas: the canvas spans the whole seekbar row so TIDAL's time
 // labels at its ends stay visible, and the waveform is drawn between them
@@ -1152,6 +1310,9 @@ function drawRail() {
 
 	const columns = trackId === undefined ? undefined : columnsFor(trackId, columnCount(width), viewport);
 
+	const activeLoop = loop !== undefined && trackId !== undefined && loop.trackId === trackId && duration > 0 ? loop : undefined;
+	const loopRange = activeLoop === undefined ? null : { startFrac: viewFrac(viewport, activeLoop.start / duration), endFrac: viewFrac(viewport, activeLoop.end / duration) };
+
 	// Glyphs in view space; markers outside the zoom window are not drawn
 	const glyphs = draggedGlyphs()
 		.map((glyph) => ({ ...glyph, frac: viewFrac(viewport, glyph.frac) }))
@@ -1175,6 +1336,7 @@ function drawRail() {
 		markerBand: settings.markerBand,
 		timePlacement: railTimePlacement,
 		colorMode: settings.colorMode,
+		loopRange,
 		...(showOwnTimes
 			? { elapsed: formatTime(position), remaining: `-${formatTime(Math.max(0, duration - position))}` }
 			: {}),
@@ -1251,6 +1413,7 @@ function frame() {
 		needsDraw = true;
 	}
 	const playing = PlayState.playing && scrubFrac === null;
+	if (playing) maybeRestartLoop(livePosition());
 	const active = needsDraw || playing || hoverFrac !== null;
 	if (!active) return;
 	needsDraw = false;
@@ -1498,11 +1661,7 @@ function onPointerUp(event: PointerEvent) {
 	scrubFrac = null;
 	event.preventDefault();
 	event.stopPropagation();
-	if (duration > 0) PlayState.seek(frac * duration);
-	// Hold the extrapolated position at the target until the next player signal
-	lastPosition = frac * duration;
-	lastSignalAt = performance.now();
-	viewportPinned = false;
+	if (duration > 0) seekTo(frac * duration);
 	requestDraw();
 }
 
@@ -1547,7 +1706,7 @@ function clearMarkers(): boolean {
 	if (trackId === undefined) return false;
 	const marks = marksFor(trackId);
 	if (marks.markers.length === 0) return false;
-	saveMarks(trackId, { slots: [...marks.slots], markers: [] });
+	saveMarks(trackId, { slots: [...marks.slots], markers: [], ...(marks.loops === undefined ? {} : { loops: marks.loops.map((loop) => ({ ...loop })) }) });
 	return true;
 }
 
@@ -1555,7 +1714,7 @@ function clearHotCues(): boolean {
 	if (trackId === undefined) return false;
 	const marks = marksFor(trackId);
 	if (!marks.slots.some((slot) => slot !== null)) return false;
-	saveMarks(trackId, { slots: emptyMarks().slots, markers: [...marks.markers] });
+	saveMarks(trackId, { slots: emptyMarks().slots, markers: [...marks.markers], ...(marks.loops === undefined ? {} : { loops: marks.loops.map((loop) => ({ ...loop })) }) });
 	return true;
 }
 
@@ -1563,7 +1722,7 @@ function clearAllMarks(): boolean {
 	if (trackId === undefined) return false;
 	const marks = marksFor(trackId);
 	if (marks.markers.length === 0 && !marks.slots.some((slot) => slot !== null)) return false;
-	saveMarks(trackId, emptyMarks());
+	saveMarks(trackId, { ...emptyMarks(), ...(marks.loops === undefined ? {} : { loops: marks.loops.map((loop) => ({ ...loop })) }) });
 	return true;
 }
 
@@ -1627,6 +1786,24 @@ function registerShortcuts() {
 		keys: ["Meta+Z", "Ctrl+Z"],
 		label: "Undo the last marker or hot cue edit",
 		action: () => (settings.hotkeys ? undoMarks() : false),
+	});
+	Shortcut.register(unloads, {
+		id: "waveform-seekbar.loop.toggle",
+		keys: "L",
+		label: "Start/finish the A-B loop: drop the start marker, then the end marker",
+		action: () => (settings.hotkeys ? loopKey() : false),
+	});
+	Shortcut.register(unloads, {
+		id: "waveform-seekbar.loop.stop",
+		keys: "Shift+L",
+		label: "Stop the A-B loop (keeps its markers)",
+		action: () => (settings.hotkeys ? stopLoopKey() : false),
+	});
+	Shortcut.register(unloads, {
+		id: "waveform-seekbar.loop.next",
+		keys: "Alt+L",
+		label: "Cycle saved loops on the current track",
+		action: () => (settings.hotkeys ? cycleLoop() : false),
 	});
 	// Jump between every marker and hot cue on the track. Alt+Arrow is the default because
 	// PlayerKeyScroller (the shift+arrow skip plugin) owns Shift+ArrowLeft/Right.
@@ -1760,6 +1937,8 @@ initMarkedTracksPage(unloads, {
 	onSetCueLabel: setTrackCueLabel,
 	onPromote: promoteTrackMarkers,
 	onRegeneratePeaks: regeneratePeakCache,
+	onPlayLoop: playMarkedLoop,
+	onRemoveLoop: removeTrackLoop,
 });
 
 // #endregion
@@ -1791,6 +1970,8 @@ const offSettings = onSettingsChanged(() => {
 	if (!settings.enabled) {
 		cancelPrefetch();
 		stopLoop();
+		loop = undefined;
+		loopAnchor = undefined;
 		// Hide the rail and restore TIDAL's own bar/controls right away, even while paused
 		layoutRail();
 	} else {

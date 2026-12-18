@@ -232,6 +232,8 @@ export interface PaintOptions {
 	/** Remaining time, e.g. "-3:18". */
 	remaining?: string;
 	colorMode?: RailColorMode;
+	/** Active A-B loop region in view space (0..1 fractions of the waveform width). */
+	loopRange?: { startFrac: number; endFrac: number } | null;
 }
 
 /** Paint the rail. Cheap enough to call per frame: bars are plain fillRects. */
@@ -260,6 +262,20 @@ export function paintRail(ctx: CanvasRenderingContext2D, options: PaintOptions):
 
 	// Fully transparent: no backing plate, the waveform floats over TIDAL's footer as is
 	ctx.clearRect(0, 0, width, height);
+
+	// Active A-B loop: a faint tinted band behind the bars, with edge lines at its bounds
+	const loop = options.loopRange;
+	if (loop !== undefined && loop !== null) {
+		const x1 = Math.min(1, Math.max(0, Math.min(loop.startFrac, loop.endFrac))) * width;
+		const x2 = Math.min(1, Math.max(0, Math.max(loop.startFrac, loop.endFrac))) * width;
+		if (x2 > x1) {
+			ctx.fillStyle = "rgba(49, 216, 255, 0.10)";
+			ctx.fillRect(x1, 0, x2 - x1, waveH);
+			ctx.fillStyle = "rgba(49, 216, 255, 0.55)";
+			ctx.fillRect(Math.round(x1), 0, 1, waveH);
+			ctx.fillRect(Math.max(Math.round(x1), Math.round(x2) - 1), 0, 1, waveH);
+		}
+	}
 
 	if (columns === undefined || columns.length === 0) {
 		// Plain hairline fallback: no waveform (decode failed, video, or not read yet).

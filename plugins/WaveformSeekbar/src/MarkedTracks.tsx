@@ -18,6 +18,7 @@ import {
 	type SortDirection,
 	type TrackChip,
 	type TrackMeta,
+	type LoopRegion,
 } from "./cues";
 import { applyBackup, backupFileName, buildBackup, exportBackupJson, parseBackup } from "./backupSet";
 import { ExportDialog } from "./ExportDialog";
@@ -48,6 +49,10 @@ export interface MarkedTracksProps {
 	onSetCueLabel: (id: string, slot: number, label: string | undefined) => void;
 	/** Turn a track's markers into hot cues, earliest first, filling the lowest free slots. */
 	onPromote: (id: string) => void;
+	/** Play a track straight into a saved loop region (loop chip click). */
+	onPlayLoop: (id: string, loop: LoopRegion) => void;
+	/** Delete a saved loop region from a track; its markers stay. */
+	onRemoveLoop: (id: string, loop: LoopRegion) => void;
 	/**
 	 * Drop (unless `drop` is false) and recompute cached waveforms for the given tracks, one at
 	 * a time. `signal` stops between tracks; `onProgress` reports finished/total.
@@ -179,6 +184,36 @@ const styles = {
 		color: "inherit",
 		cursor: "pointer",
 		whiteSpace: "nowrap",
+	} as React.CSSProperties,
+	loopChip: {
+		display: "inline-flex",
+		alignItems: "center",
+		borderRadius: 999,
+		border: "1px solid rgba(255, 209, 102, 0.7)",
+		overflow: "hidden",
+		fontFamily: mono,
+		fontSize: 11,
+		maxWidth: "100%",
+	} as React.CSSProperties,
+	loopChipJump: {
+		background: "none",
+		border: "none",
+		padding: "2px 7px",
+		color: "inherit",
+		font: "inherit",
+		cursor: "pointer",
+		whiteSpace: "nowrap",
+	} as React.CSSProperties,
+	loopChipRemove: {
+		background: "none",
+		border: "none",
+		borderLeft: `1px solid ${border}`,
+		padding: "2px 6px",
+		color: "inherit",
+		opacity: 0.6,
+		cursor: "pointer",
+		font: "inherit",
+		lineHeight: 1,
 	} as React.CSSProperties,
 	markerChip: {
 		display: "inline-flex",
@@ -397,7 +432,7 @@ const TAG_POOL_ID = "waveform-seekbar-tag-pool";
 const MARKER_LABEL_POOL_ID = "waveform-seekbar-marker-label-pool-marked";
 const FILTER_POOL_ID = "waveform-seekbar-filter-pool";
 
-export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onSetTags, onSetLabel, onSetCueLabel, onPromote, onRegeneratePeaks }) => {
+export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onSetTags, onSetLabel, onSetCueLabel, onPromote, onRegeneratePeaks, onPlayLoop, onRemoveLoop }) => {
 	const [, setTick] = React.useState(0);
 	const [query, setQuery] = React.useState("");
 	const [sort, setSort] = React.useState<MarkedSort>("title");
@@ -1033,6 +1068,8 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 							onSetTags={onSetTags}
 							onSetLabel={onSetLabel}
 							onSetCueLabel={onSetCueLabel}
+							onPlayLoop={onPlayLoop}
+							onRemoveLoop={onRemoveLoop}
 							onContextMenu={(event) => {
 								event.preventDefault();
 								setMenu({ x: event.clientX, y: event.clientY, row });
@@ -1264,10 +1301,12 @@ interface MarkedTrackItemProps {
 	onSetTags: MarkedTracksProps["onSetTags"];
 	onSetLabel: MarkedTracksProps["onSetLabel"];
 	onSetCueLabel: MarkedTracksProps["onSetCueLabel"];
+	onPlayLoop: MarkedTracksProps["onPlayLoop"];
+	onRemoveLoop: MarkedTracksProps["onRemoveLoop"];
 	onContextMenu: (event: React.MouseEvent) => void;
 }
 
-const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, pinned, linkedTitles, driftTitles, onToggleSelect, onPlay, onSetTags, onSetLabel, onSetCueLabel, onContextMenu }) => {
+const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, pinned, linkedTitles, driftTitles, onToggleSelect, onPlay, onSetTags, onSetLabel, onSetCueLabel, onPlayLoop, onRemoveLoop, onContextMenu }) => {
 	const [editingTags, setEditingTags] = React.useState(false);
 	const [tagInput, setTagInput] = React.useState("");
 	const headline = headlineParts(row);
@@ -1286,6 +1325,7 @@ const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, pinned
 
 	const cueChips = row.chips.filter((chip) => chip.kind === "slot");
 	const markerChips = row.chips.filter((chip) => chip.kind === "marker");
+	const loopChips = row.loops ?? [];
 
 	return (
 		<div style={styles.row} data-marked-track={row.id} onContextMenu={onContextMenu}>
@@ -1412,6 +1452,33 @@ const MarkedTrackItem: React.FC<MarkedTrackItemProps> = ({ row, selected, pinned
 								onJump={() => onPlay(row.id, chip.time)}
 								onRename={(label) => onSetLabel(row.id, Number(chip.badge.slice(1)) - 1, label)}
 							/>
+						))}
+					</div>
+				</div>
+			)}
+			{loopChips.length > 0 && (
+				<div style={styles.chipGroups} data-marked-loops>
+					<div style={styles.chipRow}>
+						{loopChips.map((loop) => (
+							<span key={`${loop.start}-${loop.end}`} style={styles.loopChip}>
+								<button
+									type="button"
+									style={styles.loopChipJump}
+									title={`Play and loop ${formatTime(loop.start)}–${formatTime(loop.end)}`}
+									onClick={() => onPlayLoop(row.id, loop)}
+								>
+									↻ {formatTime(loop.start)}–{formatTime(loop.end)}
+								</button>
+								<button
+									type="button"
+									style={styles.loopChipRemove}
+									title="Remove this saved loop (its markers stay)"
+									aria-label={`Remove saved loop ${formatTime(loop.start)}–${formatTime(loop.end)}`}
+									onClick={() => onRemoveLoop(row.id, loop)}
+								>
+									×
+								</button>
+							</span>
 						))}
 					</div>
 				</div>
