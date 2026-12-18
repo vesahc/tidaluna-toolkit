@@ -8,10 +8,10 @@ test("stackedFooterHeight is buttons + rail + 3 px top + 6 px above and below th
 	assert.equal(STACK_TOP_MARGIN, 3);
 	assert.equal(STACK_MIDDLE_MARGIN, 6);
 	assert.equal(stackedFooterHeight(40, 40 + 14), 109);
-	// Each +4 px of setting grows the waveform → footers 113 / 118 / 122 / 127.
+	// Each +4 px of setting grows the waveform → footers 113 / 117 / 121 / 125.
 	assert.equal(stackedFooterHeight(40, 44 + 14), 113);
-	assert.equal(stackedFooterHeight(40, 56 + 14), 127);
-	assert.ok(127 - 88 <= MAX_FOOTER_GROWTH);
+	assert.equal(stackedFooterHeight(40, 56 + 14), 125);
+	assert.ok(125 - 88 <= MAX_FOOTER_GROWTH);
 });
 
 test("LIFT_BREATHING_OPTIONS offers the default 8 px among ascending choices", () => {
