@@ -20,6 +20,28 @@ export function alignLift(row: VerticalBox, target: VerticalBox, minTop: number)
 	return Math.min(deficit, Math.max(0, Math.floor(row.top - minTop)));
 }
 
+/** Cap on the extra footer height the plugin adds (px), so a footer that doesn't centre its content can't run away. */
+export const MAX_FOOTER_GROWTH = 64;
+
+/** Gap (px) between the footer top and the buttons in the plugin's own footer stack. */
+export const STACK_TOP_MARGIN = 2;
+/** Gap (px) between the buttons row and the waveform in the plugin's own footer stack. */
+export const STACK_MIDDLE_MARGIN = 6;
+/** Gap (px) between the rail (label band bottom) and the footer bottom in the plugin's own footer stack. */
+export const STACK_BOTTOM_MARGIN = 3;
+
+/**
+ * Footer height (px) for the plugin's own vertical stack: top margin, controls row, middle
+ * margin, rail (waveform + label band), middle margin. Used when the plugin grows a too-short
+ * footer — the waveform takes the height the setting asks for and the margins stay fixed
+ * (top / buttons→waveform / bottom), with
+ * the rail anchored under the lifted playback buttons instead of on TIDAL's seekbar row. Needs
+ * the plugin's own times at the rail band ends because the rail no longer sits on TIDAL's row centre.
+ */
+export function stackedFooterHeight(controlHeight: number, railTotalHeight: number): number {
+	return STACK_TOP_MARGIN + controlHeight + STACK_MIDDLE_MARGIN + railTotalHeight + STACK_BOTTOM_MARGIN;
+}
+
 /**
  * Left edge for a rail extended left of its row: `gap` px past the track-info block, but only when
  * that actually gains `minGain` px over the row's own left edge (otherwise the row is kept).

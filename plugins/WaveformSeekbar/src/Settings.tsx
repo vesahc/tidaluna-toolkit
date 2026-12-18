@@ -112,7 +112,7 @@ export const Settings = () => {
 				}}
 			>
 				{LIFT_BREATHING_OPTIONS.map((px) => (
-					<LunaSelectItem key={px} value={String(px)} children={px === 0 ? "None — just clear the rail" : `${px} px${px === 8 ? " (default)" : ""}`} />
+					<LunaSelectItem key={px} value={String(px)} children={px === 0 ? "None — just clear the rail" : `${px} px${px === 4 ? " (default)" : ""}`} />
 				))}
 			</LunaSelectSetting>
 			<LunaSwitchSetting
