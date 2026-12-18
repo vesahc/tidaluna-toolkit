@@ -990,10 +990,12 @@ function layoutRail(): boolean {
 			const shiftOf = () => (controlsShift !== undefined && controlsShift.el === controlsEl ? controlsShift.shift : 0);
 			const cr = controlsEl.getBoundingClientRect();
 			const headroom = Math.floor(cr.top + shiftOf() - footerRect.top - 2);
-			if (growth > 0) {
-				// Tight stack: buttons 2 px under the footer top, rail 2 px under the buttons, waveform
-				// height grows with the setting. The rail no longer sits on TIDAL's seekbar row, so it
-				// hides TIDAL's times and draws its own at the band ends.
+			if (settings.liftBreathing > 0) {
+				// Tight stack on any footer (stock, or one already made tall by other plugins):
+				// buttons 2 px under the footer top, rail STACK_MIDDLE_MARGIN px under the buttons,
+				// waveform height = 40 + setting. A taller natural footer keeps its extra height as
+				// bottom margin; a too-short one is grown to the stack. The rail no longer sits on
+				// TIDAL's seekbar row, so it hides TIDAL's times and draws its own at the band ends.
 				stacked = true;
 				railHeight = wantedRail;
 				totalHeight = railHeight + LABEL_BAND;
@@ -1004,8 +1006,8 @@ function layoutRail(): boolean {
 				waveLeft = Math.max(0, rect.left - rowRect.left);
 				waveWidth = rect.width;
 			} else {
-				// A footer that is already tall enough: keep the rail on the seekbar row and lift
-				// the controls by the chosen breathing room within it
+				// Just clear the rail: keep the rail on the seekbar row and lift the controls as far
+				// as the rail needs within whatever room the footer has
 				placeRail();
 				const clearance = Math.max(0, Math.ceil(cr.bottom + shiftOf() + 2 - canvasTop));
 				controlsShift = applyShift(controlsShift, controlsEl, Math.min(clearance + settings.liftBreathing, headroom) - shiftOf());
