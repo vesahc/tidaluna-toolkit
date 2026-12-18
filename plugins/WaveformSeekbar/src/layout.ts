@@ -43,6 +43,14 @@ export function stackedFooterHeight(controlHeight: number, railTotalHeight: numb
 }
 
 /**
+ * Extra px added above the stack when the natural footer is taller than it needs (e.g. genre/date
+ * rows): half the leftover, floored, so the spare height splits evenly between top and bottom.
+ */
+export function stackTopOffset(naturalFooterHeight: number, wantedFooterHeight: number): number {
+	return Math.max(0, Math.floor((naturalFooterHeight - wantedFooterHeight) / 2));
+}
+
+/**
  * Left edge for a rail extended left of its row: `gap` px past the track-info block, but only when
  * that actually gains `minGain` px over the row's own left edge (otherwise the row is kept).
  */

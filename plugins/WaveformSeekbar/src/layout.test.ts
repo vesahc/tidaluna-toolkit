@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { alignLift, extendLeftEdge, LIFT_BREATHING_OPTIONS, MAX_FOOTER_GROWTH, STACK_BOTTOM_MARGIN, STACK_MIDDLE_MARGIN, STACK_TOP_MARGIN, stackedFooterHeight } from "./layout.ts";
+import { alignLift, extendLeftEdge, LIFT_BREATHING_OPTIONS, MAX_FOOTER_GROWTH, STACK_BOTTOM_MARGIN, STACK_MIDDLE_MARGIN, STACK_TOP_MARGIN, stackTopOffset, stackedFooterHeight } from "./layout.ts";
 
 test("stackedFooterHeight is buttons + rail + 2 px top + 6 px middle + 2 px bottom", () => {
 	// Stock TIDAL footer probe: playback row 40 px, rail = waveform + 14 px label band.
@@ -13,6 +13,14 @@ test("stackedFooterHeight is buttons + rail + 2 px top + 6 px middle + 2 px bott
 	assert.equal(stackedFooterHeight(40, 44 + 14), 108);
 	assert.equal(stackedFooterHeight(40, 56 + 14), 120);
 	assert.ok(120 - 88 <= MAX_FOOTER_GROWTH);
+});
+
+test("stackTopOffset splits the leftover height of a taller footer between top and bottom", () => {
+	// Genres/date footer 123 px vs a 108 px stack → 15 spare → 7 above, 8 below.
+	assert.equal(stackTopOffset(123, 108), 7);
+	// Stock footer is grown to the stack, no spare height.
+	assert.equal(stackTopOffset(88, 108), 0);
+	assert.equal(stackTopOffset(108, 108), 0);
 });
 
 test("LIFT_BREATHING_OPTIONS offers 0 / 4 / 8 / 12 / 16", () => {

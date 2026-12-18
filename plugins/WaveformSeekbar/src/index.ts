@@ -31,7 +31,7 @@ import {
 import { peaksFromAudio } from "./decode";
 import { fetchTrackGenresV2 } from "./genres";
 import { resolveDigitChord } from "./keys";
-import { alignLift, extendLeftEdge, MAX_FOOTER_GROWTH, STACK_MIDDLE_MARGIN, stackedFooterHeight } from "./layout";
+import { alignLift, extendLeftEdge, MAX_FOOTER_GROWTH, STACK_MIDDLE_MARGIN, stackTopOffset, stackedFooterHeight } from "./layout";
 import { scheduleLinkedSync } from "./linkedPlaylists";
 import { marksStore, metaStore, notifyMarksChanged } from "./marksStore";
 import { initMarkedTracksPage, setMarkedTracksPageVisible } from "./markedTracksPage";
@@ -1012,7 +1012,10 @@ function layoutRail(): boolean {
 				stacked = true;
 				railHeight = wantedRail;
 				totalHeight = railHeight + LABEL_BAND;
-				controlsShift = applyShift(controlsShift, controlsEl, headroom - shiftOf());
+				// A footer naturally taller than the stack (genre/date rows) splits its spare height
+				// between the top and bottom margins instead of leaving it all at the bottom.
+				const topOffset = stackTopOffset(naturalFooterHeight, wantedFooter);
+				controlsShift = applyShift(controlsShift, controlsEl, Math.max(0, headroom - topOffset) - shiftOf());
 				canvasTop = controlsEl.getBoundingClientRect().bottom + STACK_MIDDLE_MARGIN;
 				canvasLeft = rowRect.left;
 				canvasWidth = rowRect.width;
