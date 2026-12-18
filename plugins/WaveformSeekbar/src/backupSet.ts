@@ -29,6 +29,8 @@ export function cleanSettings(raw: unknown): Partial<PluginSettings> | undefined
 		if (typeof input[key] === "boolean") out[key] = input[key] as boolean;
 	}
 	if (input.colorMode === "power" || input.colorMode === "flat" || input.colorMode === "mono") out.colorMode = input.colorMode;
+	if (input.timePlacement === "below" || input.timePlacement === "above" || input.timePlacement === "beside") out.timePlacement = input.timePlacement;
+	if (input.markerBand === "below" || input.markerBand === "above") out.markerBand = input.markerBand;
 	// Keep in step with LIFT_BREATHING_OPTIONS in layout.ts (type-only import keeps this module test-friendly)
 	if (typeof input.liftBreathing === "number" && [0, 4, 8, 12, 16].includes(input.liftBreathing)) out.liftBreathing = input.liftBreathing as LiftBreathing;
 	return Object.keys(out).length > 0 ? out : undefined;

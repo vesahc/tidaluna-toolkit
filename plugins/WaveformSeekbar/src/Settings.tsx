@@ -4,6 +4,7 @@ import React from "react";
 
 import { LIFT_BREATHING_OPTIONS, type LiftBreathing } from "./layout";
 import { setMarkedTracksPageVisible } from "./markedTracksPage";
+import type { BandPosition, TimePlacement } from "./paint";
 import { notifySettingsChanged } from "./runtime";
 import { settings, type ColorMode } from "./settingsStore";
 
@@ -11,6 +12,8 @@ export const Settings = () => {
 	const [enabled, setEnabled] = React.useState(settings.enabled);
 	const [hotkeys, setHotkeys] = React.useState(settings.hotkeys);
 	const [colorMode, setColorMode] = React.useState<ColorMode>(settings.colorMode);
+	const [timePlacement, setTimePlacement] = React.useState<TimePlacement>(settings.timePlacement);
+	const [markerBand, setMarkerBand] = React.useState<BandPosition>(settings.markerBand);
 	const [liftControls, setLiftControls] = React.useState(settings.liftControls);
 	const [liftBreathing, setLiftBreathing] = React.useState(settings.liftBreathing);
 	const [liftRightControls, setLiftRightControls] = React.useState(settings.liftRightControls);
@@ -93,6 +96,31 @@ export const Settings = () => {
 				<LunaSelectItem value="power" children="Power ramp (light cyan to dark teal)" />
 				<LunaSelectItem value="flat" children="TidaLuna accent (#31d8ff)" />
 				<LunaSelectItem value="mono" children="Monochrome" />
+			</LunaSelectSetting>
+			<LunaSelectSetting
+				title="Time labels"
+				desc="Where the elapsed and remaining times sit. Marker numbers are laid out so they never overlap each other or the times."
+				value={timePlacement}
+				onChange={(e) => {
+					setTimePlacement((settings.timePlacement = e.target.value as TimePlacement));
+					notifySettingsChanged();
+				}}
+			>
+				<LunaSelectItem value="below" children="Below the waveform" />
+				<LunaSelectItem value="above" children="Above the waveform" />
+				<LunaSelectItem value="beside" children="Beside the waveform (left and right)" />
+			</LunaSelectSetting>
+			<LunaSelectSetting
+				title="Marker numbers"
+				desc="Where cue numbers and marker labels are drawn. Labels shift sideways when marks are close so they stay readable."
+				value={markerBand}
+				onChange={(e) => {
+					setMarkerBand((settings.markerBand = e.target.value as BandPosition));
+					notifySettingsChanged();
+				}}
+			>
+				<LunaSelectItem value="below" children="Below the waveform" />
+				<LunaSelectItem value="above" children="Above the waveform" />
 			</LunaSelectSetting>
 			<LunaSwitchSetting
 				title="Lift playback controls"

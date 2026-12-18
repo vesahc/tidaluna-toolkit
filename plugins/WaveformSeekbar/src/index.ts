@@ -35,7 +35,7 @@ import { alignLift, extendLeftEdge, MAX_FOOTER_GROWTH, STACK_MIDDLE_MARGIN, stac
 import { scheduleLinkedSync } from "./linkedPlaylists";
 import { marksStore, metaStore, notifyMarksChanged } from "./marksStore";
 import { initMarkedTracksPage, setMarkedTracksPageVisible } from "./markedTracksPage";
-import { LABEL_BAND, MARKER_HIT_PX, RAIL_HEIGHT, columnCount, fractionAtX, markIndexAtX, paintRail, type MarkerGlyph, type RailColors } from "./paint";
+import { LABEL_BAND, MARKER_HIT_PX, RAIL_HEIGHT, TIME_GUTTER_PX, columnCount, fractionAtX, markIndexAtX, paintRail, railBands, type MarkerGlyph, type RailColors } from "./paint";
 import { PEAK_BUCKETS, packPeaks, shapeColumns, unpackPeaks } from "./peaks";
 import { MAX_EXTRAPOLATION_MS, positionAt } from "./playbackPosition";
 import { dropCachedPeaks, peaksStore, storePackedPeaks } from "./peaksStore";
@@ -54,6 +54,12 @@ const PEAKS_N = PEAK_BUCKETS;
 const LOOKUP_INTERVAL_MS = 500;
 /** Gap (px) between the track info block and a rail extended left of its row. */
 const EXTEND_LEFT_GAP_PX = 8;
+
+/** Height of the text bands above and below the waveform for the current placement settings. */
+function railBandExtra(): number {
+	const b = railBands(LABEL_BAND, settings.markerBand, settings.timePlacement);
+	return b.top + b.bottom;
+}
 
 // #region Track state
 
@@ -875,7 +881,7 @@ function layoutRail(): boolean {
 	hideStock(rect.els);
 
 	railHeight = RAIL_HEIGHT;
-	let totalHeight = railHeight + LABEL_BAND;
+	let totalHeight = railHeight + railBandExtra();
 	let canvasLeft = rect.left;
 	let canvasWidth = rect.width;
 	let canvasTop = rect.top - 2 - totalHeight;
@@ -989,7 +995,7 @@ function layoutRail(): boolean {
 		if (settings.liftControls && controlsEl !== undefined) {
 			const naturalFooterHeight = Math.round(footerRect.height - footerGrowth);
 			const wantedRail = RAIL_HEIGHT + settings.liftBreathing;
-			const wantedFooter = stackedFooterHeight(Math.round(controlsEl.getBoundingClientRect().height), wantedRail + LABEL_BAND);
+			const wantedFooter = stackedFooterHeight(Math.round(controlsEl.getBoundingClientRect().height), wantedRail + railBandExtra());
 			const growth = settings.liftBreathing > 0 ? Math.max(0, Math.min(MAX_FOOTER_GROWTH, wantedFooter - naturalFooterHeight)) : 0;
 			if (growth !== footerGrowth) {
 				applyFooterGrowth(footer, growth);
@@ -1011,7 +1017,7 @@ function layoutRail(): boolean {
 				// TIDAL's seekbar row, so it hides TIDAL's times and draws its own at the band ends.
 				stacked = true;
 				railHeight = wantedRail;
-				totalHeight = railHeight + LABEL_BAND;
+				totalHeight = railHeight + railBandExtra();
 				// A footer naturally taller than the stack (genre/date rows) splits its spare height
 				// between the top and bottom margins instead of leaving it all at the bottom.
 				const topOffset = stackTopOffset(naturalFooterHeight, wantedFooter);
@@ -1091,6 +1097,13 @@ function layoutRail(): boolean {
 		waveWidth = rect.width;
 	}
 
+	// Times beside the waveform: keep a gutter at both ends of the canvas for them, shrinking
+	// the waveform when the rail was extended to the canvas edges
+	if (showOwnTimes && settings.timePlacement === "beside" && canvasWidth >= TIME_GUTTER_PX * 2 + 40) {
+		waveLeft = Math.max(waveLeft, TIME_GUTTER_PX);
+		waveWidth = Math.max(1, Math.min(waveWidth, canvasWidth - waveLeft - TIME_GUTTER_PX));
+	}
+
 	const canvas = ensureRail();
 	canvas.style.display = "block";
 	canvas.style.left = `${canvasLeft}px`;
@@ -1113,7 +1126,7 @@ function drawRail() {
 	if (ctx === null) return;
 	const dpr = Math.max(1, window.devicePixelRatio || 1);
 	const width = waveWidth;
-	const height = railHeight + LABEL_BAND;
+	const height = railHeight + railBandExtra();
 	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 	ctx.clearRect(0, 0, rail.clientWidth, rail.clientHeight);
 	ctx.save();
@@ -1148,6 +1161,8 @@ function drawRail() {
 		hoverMarker: hoverMarker === -1 ? undefined : hoverMarker,
 		revealLabels: !dragging && hoverInView,
 		labelBand: LABEL_BAND,
+		markerBand: settings.markerBand,
+		timePlacement: settings.timePlacement,
 		colorMode: settings.colorMode,
 		...(showOwnTimes
 			? { elapsed: formatTime(position), remaining: `-${formatTime(Math.max(0, duration - position))}` }
@@ -1219,7 +1234,7 @@ function frame() {
 		needsDraw = true;
 	}
 	// React to settings toggles even while paused
-	const settingsKey = `${settings.enabled}|${settings.colorMode}|${settings.liftControls}|${settings.liftBreathing}|${settings.liftRightControls}|${settings.extendLeft}`;
+	const settingsKey = `${settings.enabled}|${settings.colorMode}|${settings.timePlacement}|${settings.markerBand}|${settings.liftControls}|${settings.liftBreathing}|${settings.liftRightControls}|${settings.extendLeft}`;
 	if (settingsKey !== lastSettingsKey) {
 		lastSettingsKey = settingsKey;
 		needsDraw = true;

@@ -1,6 +1,7 @@
 import { ReactiveStore } from "@luna/core";
 
 import { LIFT_BREATHING_OPTIONS, type LiftBreathing } from "./layout";
+import type { BandPosition, TimePlacement } from "./paint";
 
 export type ColorMode = "power" | "flat" | "mono";
 
@@ -10,6 +11,10 @@ export interface PluginSettings {
 	/** Cue/marker keyboard shortcuts. */
 	hotkeys: boolean;
 	colorMode: ColorMode;
+	/** Where the elapsed / remaining times sit: below or above the waveform, or beside it. */
+	timePlacement: TimePlacement;
+	/** Where cue numbers and marker labels sit: below or above the waveform. */
+	markerBand: BandPosition;
 	/** Lift TIDAL's playback controls row to clear the rail. */
 	liftControls: boolean;
 	/** Extra breathing room (px) left above the rail when the controls are lifted. */
@@ -24,10 +29,12 @@ export interface PluginSettings {
 	zoom: boolean;
 }
 
-export const defaultSettings: PluginSettings = { enabled: true, hotkeys: true, colorMode: "power", liftControls: true, liftBreathing: 4, liftRightControls: true, extendLeft: true, showMarkedTracks: true, zoom: true };
+export const defaultSettings: PluginSettings = { enabled: true, hotkeys: true, colorMode: "power", timePlacement: "below", markerBand: "below", liftControls: true, liftBreathing: 4, liftRightControls: true, extendLeft: true, showMarkedTracks: true, zoom: true };
 
 export const settings = await ReactiveStore.getPluginStorage<PluginSettings>("WaveformSeekbar.settings", defaultSettings);
 if (settings.colorMode !== "power" && settings.colorMode !== "flat" && settings.colorMode !== "mono") settings.colorMode = "power";
+if (settings.timePlacement !== "below" && settings.timePlacement !== "above" && settings.timePlacement !== "beside") settings.timePlacement = "below";
+if (settings.markerBand !== "below" && settings.markerBand !== "above") settings.markerBand = "below";
 if (!(LIFT_BREATHING_OPTIONS as readonly number[]).includes(settings.liftBreathing)) settings.liftBreathing = 4;
 if (typeof settings.liftRightControls !== "boolean") settings.liftRightControls = true;
 if (typeof settings.extendLeft !== "boolean") settings.extendLeft = true;

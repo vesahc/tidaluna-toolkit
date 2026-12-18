@@ -19,6 +19,84 @@ export const MIN_BAR_HEIGHT = 2;
 export const RAIL_HEIGHT = 40;
 /** Strip under the waveform where marker numbers and labels are drawn. */
 export const LABEL_BAND = 14;
+/** Width reserved on each side of the waveform for the times when they are placed beside it. */
+export const TIME_GUTTER_PX = 48;
+
+/** Which side of the waveform a text band sits on. */
+export type BandPosition = "above" | "below";
+/** Where the elapsed / remaining times are drawn. */
+export type TimePlacement = BandPosition | "beside";
+
+export interface RailBands {
+	/** Band height above the waveform. */
+	top: number;
+	/** Band height below the waveform. */
+	bottom: number;
+}
+
+/** Band heights above and below the waveform for the chosen marker-label and time placements. */
+export function railBands(labelBand: number, markerBand: BandPosition = "below", timePlacement: TimePlacement = "below"): RailBands {
+	const band = Math.max(0, labelBand);
+	return {
+		top: markerBand === "above" || timePlacement === "above" ? band : 0,
+		bottom: markerBand === "below" || timePlacement === "below" ? band : 0,
+	};
+}
+
+export interface BandRect {
+	x: number;
+	width: number;
+}
+
+export interface BandLabelRequest {
+	/** Where the label would like to be centred, px. */
+	center: number;
+	width: number;
+}
+
+/**
+ * Left edge for each label along a single text band, or undefined when it cannot fit.
+ * Labels are laid out left to right, never overlapping each other or the `avoid` rects
+ * (time labels in the same band): when the mark's own spot is taken the label takes the
+ * free slot nearest to it (just past a neighbour, a time label, or the band edge).
+ * `priority` (e.g. the hovered marker) is placed first.
+ */
+export function placeBandLabels(
+	requests: readonly BandLabelRequest[],
+	bandWidth: number,
+	avoid: readonly BandRect[] = [],
+	pad = 4,
+	gap = 3,
+	priority?: number,
+): (number | undefined)[] {
+	const placed: BandRect[] = avoid.map((rect) => ({ ...rect }));
+	const out: (number | undefined)[] = new Array<number | undefined>(requests.length).fill(undefined);
+	const order = requests
+		.map((_, i) => i)
+		.sort((a, b) => (a === priority ? -1 : b === priority ? 1 : requests[a]!.center - requests[b]!.center));
+	for (const i of order) {
+		const { center, width } = requests[i]!;
+		if (width > bandWidth - pad * 2) continue;
+		const minX = pad;
+		const maxX = Math.max(minX, bandWidth - pad - width);
+		const desired = Math.min(maxX, Math.max(minX, center - width / 2));
+		// Candidate slots: the mark's own spot, just past either side of every occupied rect,
+		// and the band edges; take the free one nearest to the mark
+		const candidates: number[] = [desired, minX, maxX];
+		for (const rect of placed) {
+			candidates.push(rect.x + rect.width + gap, rect.x - gap - width);
+		}
+		const fits = (x: number) => x >= minX - 1e-9 && x <= maxX + 1e-9 && !placed.some((rect) => x < rect.x + rect.width + gap && x + width + gap > rect.x);
+		const free = [...new Set(candidates)]
+			.sort((a, b) => Math.abs(a - desired) - Math.abs(b - desired) || a - b)
+			.find(fits);
+		if (free !== undefined) {
+			out[i] = free;
+			placed.push({ x: free, width });
+		}
+	}
+	return out;
+}
 
 /** How close (px) a pointer must be to a marker for hover/right-click to mean it. */
 export const MARKER_HIT_PX = 6;
@@ -143,21 +221,42 @@ export interface PaintOptions {
 	hoverMarker?: number;
 	/** Show labels of slot-less markers (cue slot numbers are always drawn). */
 	revealLabels?: boolean;
-	/** Height of the strip below the waveform reserved for numbers/labels (default 0). */
+	/** Height of the text bands for numbers/labels and times (default 0 = none). */
 	labelBand?: number;
-	/** Elapsed time shown at the left of the label band, e.g. "1:23". */
+	/** Where marker numbers / labels sit relative to the waveform (default "below"). */
+	markerBand?: BandPosition;
+	/** Where the elapsed / remaining times sit: in a band above/below the waveform, or beside it. */
+	timePlacement?: TimePlacement;
+	/** Elapsed time, e.g. "1:23". */
 	elapsed?: string;
-	/** Remaining time shown at the right of the label band, e.g. "-3:18". */
+	/** Remaining time, e.g. "-3:18". */
 	remaining?: string;
 	colorMode?: RailColorMode;
 }
 
 /** Paint the rail. Cheap enough to call per frame: bars are plain fillRects. */
 export function paintRail(ctx: CanvasRenderingContext2D, options: PaintOptions): void {
-	const { width, height, columns, playedFrac, markers, hoverFrac = null, hoverMarker, revealLabels = false, labelBand = 0, elapsed, remaining, colorMode = "power" } = options;
+	const {
+		width,
+		height,
+		columns,
+		playedFrac,
+		markers,
+		hoverFrac = null,
+		hoverMarker,
+		revealLabels = false,
+		labelBand = 0,
+		markerBand = "below",
+		timePlacement = "below",
+		elapsed,
+		remaining,
+		colorMode = "power",
+	} = options;
 	const colors = { ...DEFAULT_COLORS, ...options.colors };
-	const waveH = Math.max(1, height - labelBand);
-	const midY = Math.round(waveH / 2);
+	const bands = railBands(labelBand, markerBand, timePlacement);
+	const waveTop = bands.top;
+	const waveH = Math.max(1, height - bands.top - bands.bottom);
+	const midY = waveTop + Math.round(waveH / 2);
 
 	// Fully transparent: no backing plate, the waveform floats over TIDAL's footer as is
 	ctx.clearRect(0, 0, width, height);
@@ -174,11 +273,15 @@ export function paintRail(ctx: CanvasRenderingContext2D, options: PaintOptions):
 			const bar = bars[c]!;
 			const played = bar.x + bar.width / 2 <= width * playedFrac;
 			ctx.fillStyle = barColor(columns[c] ?? 0, played, colorMode);
-			ctx.fillRect(bar.x, bar.y, bar.width, bar.height);
+			ctx.fillRect(bar.x, waveTop + bar.y, bar.width, bar.height);
 		}
 	}
 
+	const bandBaseline = (position: BandPosition) => (position === "above" ? ("top" as const) : ("bottom" as const));
+	const bandY = (position: BandPosition) => (position === "above" ? 2 : height - 2);
+
 	if (markers !== undefined) {
+		// Hairlines and notches first, then the texts placed without overlapping each other
 		markers.forEach((marker, index) => {
 			const x = markerX(marker.frac, width);
 			const hot = hoverMarker === index;
@@ -186,19 +289,27 @@ export function paintRail(ctx: CanvasRenderingContext2D, options: PaintOptions):
 			// Hairline through the waveform, faint so it doesn't fight the bars
 			ctx.fillStyle = colors.marker;
 			ctx.globalAlpha = hot ? 0.95 : 0.35;
-			ctx.fillRect(x - 0.5, 0, 1, waveH);
+			ctx.fillRect(x - 0.5, waveTop, 1, waveH);
 
 			// Notch on the top edge: a small downward-pointing tab, recognisable at a glance
 			ctx.globalAlpha = hot ? 1 : 0.9;
 			ctx.beginPath();
-			ctx.moveTo(x - 3, 0);
-			ctx.lineTo(x + 3, 0);
-			ctx.lineTo(x, 5);
+			ctx.moveTo(x - 3, waveTop);
+			ctx.lineTo(x + 3, waveTop);
+			ctx.lineTo(x, waveTop + 5);
 			ctx.closePath();
 			ctx.fill();
+		});
+		ctx.globalAlpha = 1;
 
-			// Identifiers: the slot number for a cue, the M badge for a marker; labels on hover.
-			// Drawn in the band below the waveform so numbers sit clear of the bars.
+		// Identifiers: the slot number for a cue, the M badge for a marker; labels on hover.
+		// Drawn in the marker band so numbers sit clear of the bars, laid out by
+		// placeBandLabels so neighbouring marks and the time labels never overlap.
+		const labelFont = "bold 10px JetBrains Mono, ui-monospace, monospace";
+		ctx.font = labelFont;
+		const labels: { markerIndex: number; label: string; center: number; width: number }[] = [];
+		markers.forEach((marker, index) => {
+			const hot = hoverMarker === index;
 			const badge = marker.slot !== undefined ? String(marker.slot) : marker.badge ?? "";
 			const label =
 				marker.timeLabel !== undefined && marker.timeLabel !== ""
@@ -210,29 +321,47 @@ export function paintRail(ctx: CanvasRenderingContext2D, options: PaintOptions):
 							: revealLabels || hot
 								? (marker.label ?? "").slice(0, 24)
 								: "";
-			if (label !== "") {
-				ctx.globalAlpha = 1;
-				ctx.fillStyle = colors.marker;
-				ctx.font = "bold 10px JetBrains Mono, ui-monospace, monospace";
-				ctx.textBaseline = "bottom";
-				const labelWidth = ctx.measureText(label).width;
-				// Centred under the notch, along the bottom of the label band, kept clear of the times
-				const margin = elapsed !== undefined || remaining !== undefined ? 40 : 4;
-				// If a long label cannot fit between the times, the times win and it is skipped
-				if (labelWidth <= width - margin * 2) {
-					const lx = Math.min(width - labelWidth - margin, Math.max(margin, x - labelWidth / 2));
-					ctx.fillText(label, lx, height - 2);
-				}
-			}
-			ctx.globalAlpha = 1;
+			if (label === "") return;
+			labels.push({ markerIndex: index, label, center: markerX(marker.frac, width), width: ctx.measureText(label).width });
 		});
+
+		// Times in the same band are obstacles the labels must avoid
+		const avoid: BandRect[] = [];
+		if (labelBand > 0 && timePlacement !== "beside" && timePlacement === markerBand) {
+			ctx.font = "10px JetBrains Mono, ui-monospace, monospace";
+			if (elapsed !== undefined) avoid.push({ x: 4, width: ctx.measureText(elapsed).width });
+			if (remaining !== undefined) {
+				const w = ctx.measureText(remaining).width;
+				avoid.push({ x: width - w - 4, width: w });
+			}
+			ctx.font = labelFont;
+		}
+
+		const hotLabel = labels.findIndex((entry) => entry.markerIndex === hoverMarker);
+		const placed = placeBandLabels(
+			labels.map((entry) => ({ center: entry.center, width: entry.width })),
+			width,
+			avoid,
+			4,
+			2,
+			hotLabel === -1 ? undefined : hotLabel,
+		);
+		ctx.fillStyle = colors.marker;
+		ctx.textBaseline = bandBaseline(markerBand);
+		const labelY = bandY(markerBand);
+		labels.forEach((entry, i) => {
+			const x = placed[i];
+			if (x === undefined) return;
+			ctx.fillText(entry.label, x, labelY);
+		});
+		ctx.globalAlpha = 1;
 	}
 
 	if (hoverFrac !== null) {
 		const x = Math.round(width * hoverFrac) + 0.5;
 		ctx.fillStyle = colors.text;
 		ctx.globalAlpha = 0.6;
-		ctx.fillRect(x - 0.5, 0, 1, waveH);
+		ctx.fillRect(x - 0.5, waveTop, 1, waveH);
 		ctx.globalAlpha = 1;
 	}
 
@@ -240,19 +369,34 @@ export function paintRail(ctx: CanvasRenderingContext2D, options: PaintOptions):
 	if (width > 0 && playedFrac >= 0 && playedFrac <= 1) {
 		const x = Math.min(width - 1, Math.max(0, Math.round(width * playedFrac)));
 		ctx.fillStyle = colors.text;
-		ctx.fillRect(x, 0, 1, waveH);
+		ctx.fillRect(x, waveTop, 1, waveH);
 	}
 
-	// Elapsed and remaining times, at the ends of the label band
-	if (labelBand > 0 && (elapsed !== undefined || remaining !== undefined)) {
+	// Elapsed and remaining times: beside the waveform (left and right), or at the ends of their band
+	if (elapsed !== undefined || remaining !== undefined) {
 		ctx.font = "10px JetBrains Mono, ui-monospace, monospace";
-		ctx.textBaseline = "bottom";
 		ctx.globalAlpha = 0.85;
 		ctx.fillStyle = colors.text;
-		if (elapsed !== undefined) ctx.fillText(elapsed, 4, height - 2);
-		if (remaining !== undefined) {
-			const w = ctx.measureText(remaining).width;
-			ctx.fillText(remaining, width - w - 4, height - 2);
+		if (timePlacement === "beside") {
+			ctx.textBaseline = "middle";
+			const y = waveTop + waveH / 2;
+			if (elapsed !== undefined) {
+				ctx.textAlign = "right";
+				ctx.fillText(elapsed, -6, y);
+			}
+			if (remaining !== undefined) {
+				ctx.textAlign = "left";
+				ctx.fillText(remaining, width + 6, y);
+			}
+			ctx.textAlign = "left";
+		} else if (labelBand > 0) {
+			ctx.textBaseline = bandBaseline(timePlacement);
+			const y = bandY(timePlacement);
+			if (elapsed !== undefined) ctx.fillText(elapsed, 4, y);
+			if (remaining !== undefined) {
+				const w = ctx.measureText(remaining).width;
+				ctx.fillText(remaining, width - w - 4, y);
+			}
 		}
 		ctx.globalAlpha = 1;
 	}

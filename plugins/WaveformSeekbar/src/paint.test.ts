@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BAR_GAP, BAR_WIDTH, MIN_BAR_HEIGHT, barColor, barsFor, columnCount, fractionAtX, markIndexAtX, markerX, powerColor } from "./paint.ts";
+import { BAR_GAP, BAR_WIDTH, MIN_BAR_HEIGHT, barColor, barsFor, columnCount, fractionAtX, markIndexAtX, markerX, placeBandLabels, powerColor, railBands } from "./paint.ts";
 
 test("columnCount fits bars and gaps in the width", () => {
 	assert.equal(columnCount(300, 2, 1), 100);
@@ -96,4 +96,64 @@ test("markIndexAtX finds the nearest marker within the hit distance", () => {
 	assert.equal(markIndexAtX(markers, 100, 0), undefined);
 	// Just outside the default 6 px hit distance
 	assert.equal(markIndexAtX(markers, 57, 200), undefined);
+});
+
+test("railBands reserves a band only where a placement needs one", () => {
+	assert.deepEqual(railBands(14, "below", "below"), { top: 0, bottom: 14 });
+	assert.deepEqual(railBands(14, "below", "beside"), { top: 0, bottom: 14 });
+	assert.deepEqual(railBands(14, "above", "beside"), { top: 14, bottom: 0 });
+	assert.deepEqual(railBands(14, "above", "below"), { top: 14, bottom: 14 });
+	assert.deepEqual(railBands(14, "below", "above"), { top: 14, bottom: 14 });
+	assert.deepEqual(railBands(14, "above", "above"), { top: 14, bottom: 0 });
+	assert.deepEqual(railBands(0, "above", "above"), { top: 0, bottom: 0 });
+});
+
+const overlaps = (a: { x: number; width: number }, b: { x: number; width: number }, gap = 0) => a.x < b.x + b.width + gap && a.x + a.width + gap > b.x;
+
+test("placeBandLabels centres a lone label on its mark", () => {
+	assert.deepEqual(placeBandLabels([{ center: 250, width: 12 }], 500), [244]);
+});
+
+test("placeBandLabels fans clustered marks out instead of stacking them", () => {
+	const centers = [100, 101, 102, 104, 106, 107];
+	const requests = centers.map((center) => ({ center, width: 6 }));
+	const placed = placeBandLabels(requests, 300, [], 4, 2);
+	const rects = placed.map((x) => (x === undefined ? undefined : { x, width: 6 }));
+	for (const rect of rects) assert.ok(rect !== undefined, "every single-digit badge fits");
+	for (let i = 0; i < rects.length; i++) {
+		assert.ok(rects[i]!.x >= 4 && rects[i]!.x + 6 <= 296);
+		for (let j = i + 1; j < rects.length; j++) assert.equal(overlaps(rects[i]!, rects[j]!, 2), false, `labels ${i} and ${j} overlap`);
+	}
+});
+
+test("placeBandLabels avoids the time labels in the same band", () => {
+	const avoid = [
+		{ x: 4, width: 34 },
+		{ x: 462, width: 34 },
+	];
+	const requests = [
+		{ center: 8, width: 6 }, // mark inside the left time area
+		{ center: 16, width: 6 }, // second mark also in the left time area
+		{ center: 492, width: 6 }, // mark inside the right time area
+		{ center: 252, width: 6 },
+	];
+	const placed = placeBandLabels(requests, 500, avoid, 4, 2);
+	for (const x of placed) assert.ok(x !== undefined);
+	const rects = placed.map((x, i) => ({ x: x!, width: requests[i]!.width }));
+	const all = [...avoid, ...rects];
+	for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) assert.equal(overlaps(all[i]!, all[j]!, 2), false, `rects ${i} and ${j} overlap`);
+	assert.ok(placed[0]! >= 40, "first mark in the time area sits just right of the elapsed time");
+	assert.ok(placed[1]! >= 40 && placed[1] !== placed[0], "second mark in the time area sits beside the first, not on it");
+	assert.equal(placed[3], 249, "a mark away from the times stays centred");
+});
+
+test("placeBandLabels places the priority label first and hides a label wider than the band", () => {
+	const requests = [
+		{ center: 100, width: 20 },
+		{ center: 104, width: 20 },
+	];
+	const placed = placeBandLabels(requests, 300, [], 4, 3, 1);
+	assert.equal(placed[1], 94, "priority label keeps its own centre");
+	assert.ok(placed[0] !== undefined && !overlaps({ x: placed[0], width: 20 }, { x: 94, width: 20 }, 3));
+	assert.deepEqual(placeBandLabels([{ center: 50, width: 200 }], 100), [undefined]);
 });

@@ -3,7 +3,9 @@
 Replaces TIDAL's plain seek bar with the track's own loudness shape, and adds **markers**
 and **hot cues** per track.
 
-- **Waveform rail** — a 40 px band with a 14 px label strip below it, centred on TIDAL's
+- **Waveform rail** — a 40 px band with a 14 px label strip (below the waveform by default,
+  or above via **Marker numbers**; cue numbers and marker labels shift sideways when marks
+  cluster or sit near a time label, so they never overlap), centred on TIDAL's
   seekbar row: TIDAL's own elapsed/remaining labels stay at the ends of the row and the
   waveform is drawn between them. Bars are 1 px with 1 px gaps, mirrored about the centre;
   the loudness shape is 1200 RMS buckets (~0.2 s each) so drum hits show. Colour is
@@ -196,6 +198,8 @@ Luna Settings → Plugins → Waveform Seekbar:
 - **Show waveform** — off restores TIDAL's own seekbar and layout and stops background waveform fetches and decoding.
 - **Cue and marker hotkeys** — on/off for every shortcut below.
 - **Colours** — power ramp (light cyan → dark teal), TidaLuna accent `#31d8ff`, or monochrome.
+- **Time labels** — where the elapsed and remaining times sit: below the waveform (default), above it, or beside it on the left and right (reserving 48 px gutters, so an extended rail narrows to make room). Marker numbers in the same band move aside around them, so nothing overlaps.
+- **Marker numbers** — where cue numbers and marker labels are drawn: below the waveform (default) or above it. Labels are laid out without colliding: a label whose mark sits on a time label, the band edge or another mark takes the nearest free slot instead of stacking; the hovered mark's label is placed first.
 - **Lift playback controls** — move TIDAL's playback buttons up to clear the rail with a little extra breathing room (off keeps TIDAL's layout untouched).
 - **Extra lift above the rail** — how much taller the waveform gets when TIDAL's footer is too short for it: just clear the rail, or +4 (default) / +8 / +12 / +16 px. TIDAL's stock 88 px footer cannot fit the 40 px playback row and a 54 px rail (40 + 54 > 88), so for any non-zero setting the plugin grows the footer into its own stack — 2 px, buttons, 6 px, waveform + label band, 2 px — with the waveform 44 / 48 / 52 / 56 px tall (stock footer 108 / 112 / 116 / 120 px), the rail sitting 6 px under the lifted buttons and the buttons 2 px under the footer top; the rail draws its own elapsed/remaining times at the band ends. The same inset is added to the bottom of the main content, and everything is restored on unload or when lifting is turned off. A footer already made tall enough by other plugins (e.g. genre/date rows) is left at its natural height; the same tight stack applies inside it and its spare height is split evenly between the top and bottom margins. With **Lift playback controls** on and **Extra lift** at "just clear the rail", TIDAL's footer is left completely untouched.
 - **Lift right-side controls** — in the Now Playing view, lift the right-side controls (thumb feedback, queue, sound output, volume, compact mode, quality badge) level with the playback buttons and extend the waveform rail into the freed space (off keeps TIDAL's placement and seekbar width).
