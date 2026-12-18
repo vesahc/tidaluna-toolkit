@@ -31,7 +31,7 @@ import {
 import { peaksFromAudio } from "./decode";
 import { fetchTrackGenresV2 } from "./genres";
 import { resolveDigitChord } from "./keys";
-import { alignLift, extendLeftEdge, footerGrowthTarget } from "./layout";
+import { alignLift, centeredLift, extendLeftEdge, footerGrowthTarget } from "./layout";
 import { scheduleLinkedSync } from "./linkedPlaylists";
 import { marksStore, metaStore, notifyMarksChanged } from "./marksStore";
 import { initMarkedTracksPage, setMarkedTracksPageVisible } from "./markedTracksPage";
@@ -995,10 +995,10 @@ function layoutRail(): boolean {
 			}
 			const after = measure();
 			const shift = controlsShift !== undefined && controlsShift.el === controlsEl ? controlsShift.shift : 0;
-			// A footer we grew has top slack (rows are centred): spend all of it lifting the controls
-			// so the buttons keep the stock 2 px margin under the footer top and the extra height
-			// shows up as gap above the rail. A naturally tall footer keeps the chosen breathing room.
-			const lift = growth > 0 ? after.headroom : Math.min(after.clearance + settings.liftBreathing, after.headroom);
+			// A footer we grew: spend the height growing the margins equally top and bottom
+			// (centeredLift) — buttons and the rail keep the same distance from the footer edges.
+			// A naturally tall footer keeps the chosen breathing room above the rail.
+			const lift = growth > 0 ? centeredLift(after.headroom, canvasTop + totalHeight - (footerRect.bottom - 2)) : Math.min(after.clearance + settings.liftBreathing, after.headroom);
 			controlsShift = applyShift(controlsShift, controlsEl, lift - shift);
 		} else {
 			// Lifting turned off: put TIDAL's playback controls (and any footer growth) back

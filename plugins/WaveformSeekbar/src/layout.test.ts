@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { alignLift, extendLeftEdge, footerGrowthTarget, LIFT_BREATHING_OPTIONS, MAX_FOOTER_GROWTH } from "./layout.ts";
+import { alignLift, centeredLift, extendLeftEdge, footerGrowthTarget, LIFT_BREATHING_OPTIONS, MAX_FOOTER_GROWTH } from "./layout.ts";
+
+test("centeredLift keeps equal top and bottom margins on a grown footer", () => {
+	// Stock footer grown to 126 / 134 / 150 at lift 4 / 8 / 16: headroom 19/23/31, rail 4/8/16 px
+	// inside the footer bottom → lift 15 every time, margins 6/10/18 top and bottom, 20 px gap.
+	assert.equal(centeredLift(19, -4), 15);
+	assert.equal(centeredLift(23, -8), 15);
+	assert.equal(centeredLift(31, -16), 15);
+});
 
 test("footerGrowthTarget grows a stock 88 px footer so the rail fits below the controls", () => {
 	// Stock TIDAL footer measured 2026-12: 88 px tall, controls 747..787, seekbar row centre 812,

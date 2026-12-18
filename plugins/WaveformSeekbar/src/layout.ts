@@ -41,6 +41,17 @@ export function footerGrowthTarget(current: number, overflow: number, lift: numb
 }
 
 /**
+ * Lift (px) for the controls row on a footer the plugin grew, so the space above the controls
+ * and below the rail are equal: `headroom` is the room above the controls row (footer top to
+ * controls top minus 2) and `overflow` the rail's signed overhang past the footer bottom (2 px
+ * margin included). Equal margins need lift = headroom + overflow; on a stock footer that is a
+ * constant 15 px, which leaves a fixed 20 px gap between the buttons and the rail.
+ */
+export function centeredLift(headroom: number, overflow: number): number {
+	return Math.max(0, headroom + overflow);
+}
+
+/**
  * Left edge for a rail extended left of its row: `gap` px past the track-info block, but only when
  * that actually gains `minGain` px over the row's own left edge (otherwise the row is kept).
  */
