@@ -99,7 +99,7 @@ export const Settings = () => {
 			</LunaSelectSetting>
 			<LunaSelectSetting
 				title="Time labels"
-				desc="Where the elapsed and remaining times sit. Marker numbers are laid out so they never overlap each other or the times."
+				desc="Where the elapsed and remaining times sit. Marker numbers are laid out so they never overlap each other or the times. Beside uses the 48 px gutters at the waveform's ends; rails narrower than 480 px (the mini player) keep the times below instead."
 				value={timePlacement}
 				onChange={(e) => {
 					setTimePlacement((settings.timePlacement = e.target.value as TimePlacement));

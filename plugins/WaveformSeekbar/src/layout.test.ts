@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { alignLift, extendLeftEdge, LIFT_BREATHING_OPTIONS, MAX_FOOTER_GROWTH, STACK_BOTTOM_MARGIN, STACK_MIDDLE_MARGIN, STACK_TOP_MARGIN, stackTopOffset, stackedFooterHeight } from "./layout.ts";
+import { alignLift, effectiveTimePlacement, extendLeftEdge, LIFT_BREATHING_OPTIONS, MAX_FOOTER_GROWTH, STACK_BOTTOM_MARGIN, STACK_MIDDLE_MARGIN, STACK_TOP_MARGIN, stackTopOffset, stackedFooterHeight } from "./layout.ts";
 
 test("stackedFooterHeight is buttons + rail + 2 px top + 6 px middle + 2 px bottom", () => {
 	// Stock TIDAL footer probe: playback row 40 px, rail = waveform + 14 px label band.
@@ -63,4 +63,16 @@ test("extendLeftEdge keeps the row's own left edge when the gap is too small", (
 
 test("extendLeftEdge ignores an info block that overlaps the row", () => {
 	assert.equal(extendLeftEdge(338, 400, 8), 338);
+});
+
+test("effectiveTimePlacement keeps beside times only when the rail is wide enough", () => {
+	// Footer rows and the wide Now Playing page can afford the 48 px gutters
+	assert.equal(effectiveTimePlacement("beside", 480), "beside");
+	assert.equal(effectiveTimePlacement("beside", 706), "beside");
+	// Compact mini player / narrow Now Playing fall back to the band below
+	assert.equal(effectiveTimePlacement("beside", 479), "below");
+	assert.equal(effectiveTimePlacement("beside", 320), "below");
+	// Band placements are untouched
+	assert.equal(effectiveTimePlacement("above", 320), "above");
+	assert.equal(effectiveTimePlacement("below", 320), "below");
 });
