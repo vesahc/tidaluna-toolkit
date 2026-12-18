@@ -23,18 +23,20 @@ export function alignLift(row: VerticalBox, target: VerticalBox, minTop: number)
 /** Cap on the extra footer height the plugin adds (px), so a footer that doesn't centre its content can't run away. */
 export const MAX_FOOTER_GROWTH = 64;
 
-/** Vertical gap around each block in the plugin's own footer stack (top margin, button→rail, rail→bottom). */
-export const STACK_MARGIN = 2;
+/** Gap (px) between the footer top and the buttons in the plugin's own footer stack. */
+export const STACK_TOP_MARGIN = 2;
+/** Gap (px) above and below the waveform in the plugin's own footer stack (buttons→rail, rail→bottom). */
+export const STACK_MIDDLE_MARGIN = 3;
 
 /**
- * Footer height (px) for the plugin's own vertical stack: margin, controls row, margin, rail
- * (waveform + label band), margin. Used when the plugin grows a too-short footer — the waveform
- * takes the height the setting asks for and every spacing stays 2 px, with the rail anchored
- * 2 px under the lifted playback buttons instead of on TIDAL's seekbar row. Needs the plugin's
- * own times at the rail band ends because the rail no longer sits on TIDAL's row centre.
+ * Footer height (px) for the plugin's own vertical stack: top margin, controls row, middle
+ * margin, rail (waveform + label band), middle margin. Used when the plugin grows a too-short
+ * footer — the waveform takes the height the setting asks for and the margins stay fixed, with
+ * the rail anchored under the lifted playback buttons instead of on TIDAL's seekbar row. Needs
+ * the plugin's own times at the rail band ends because the rail no longer sits on TIDAL's row centre.
  */
 export function stackedFooterHeight(controlHeight: number, railTotalHeight: number): number {
-	return controlHeight + railTotalHeight + 3 * STACK_MARGIN;
+	return STACK_TOP_MARGIN + controlHeight + railTotalHeight + 2 * STACK_MIDDLE_MARGIN;
 }
 
 /**
