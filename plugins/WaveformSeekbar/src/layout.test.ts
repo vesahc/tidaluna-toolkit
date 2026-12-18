@@ -1,7 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { alignLift, extendLeftEdge, LIFT_BREATHING_OPTIONS } from "./layout.ts";
+import { alignLift, extendLeftEdge, footerGrowthFor, LIFT_BREATHING_OPTIONS, MAX_FOOTER_GROWTH } from "./layout.ts";
+
+test("footerGrowthFor grows a stock 88 px footer so the rail fits below the controls", () => {
+	// Stock TIDAL footer measured 2026-12: 88 px tall, controls 747..787, seekbar row centre 812,
+	// footer bottom 833 → no headroom above the controls, rail overhangs the footer by 15 px.
+	// With the default 8 px breathing the rail-fit need (15) dominates → 2*15 = 30 px.
+	assert.equal(footerGrowthFor(0, 15, 8), 30);
+	assert.ok(30 <= MAX_FOOTER_GROWTH);
+});
+
+test("footerGrowthFor shrinks back (negative) when the footer already has room to spare", () => {
+	// 123 px footer with the genres rows: ~20 px headroom, rail 5 px inside the footer.
+	// Lift asks for 12 px less, bottom has 5 px slack → the smaller shrink wins.
+	assert.equal(footerGrowthFor(20, -5, 8), -10);
+});
+
+test("footerGrowthFor grows for the lift alone when the rail already fits", () => {
+	// Only 4 px of headroom for an 8 px breathing target → 4 px more, 8 px of footer height.
+	assert.equal(footerGrowthFor(4, -20, 8), 8);
+});
 
 test("LIFT_BREATHING_OPTIONS offers the default 8 px among ascending choices", () => {
 	assert.deepEqual([...LIFT_BREATHING_OPTIONS], [0, 4, 8, 12, 16]);

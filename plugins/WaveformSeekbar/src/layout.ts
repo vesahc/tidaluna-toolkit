@@ -20,6 +20,20 @@ export function alignLift(row: VerticalBox, target: VerticalBox, minTop: number)
 	return Math.min(deficit, Math.max(0, Math.floor(row.top - minTop)));
 }
 
+/** Cap on the extra footer height the plugin adds (px), so a footer that doesn't centre its content can't run away. */
+export const MAX_FOOTER_GROWTH = 64;
+
+/**
+ * Change in footer height (px) needed so the controls row can lift by `target` px and the rail
+ * fits inside the footer, given the `headroom` above the controls and the `overflow` below the
+ * rail (signed: negative when there is slack) measured in the footer's current state. TIDAL pins
+ * its footer to the bottom and centres its rows, so every 2 px of height moves the rows up 1 px
+ * and the footer top up 2 px. The result is signed: negative means the footer can shrink back.
+ */
+export function footerGrowthFor(headroom: number, overflow: number, target: number): number {
+	return 2 * Math.max(target - headroom, overflow);
+}
+
 /**
  * Left edge for a rail extended left of its row: `gap` px past the track-info block, but only when
  * that actually gains `minGain` px over the row's own left edge (otherwise the row is kept).

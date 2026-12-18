@@ -31,7 +31,7 @@ import {
 import { peaksFromAudio } from "./decode";
 import { fetchTrackGenresV2 } from "./genres";
 import { resolveDigitChord } from "./keys";
-import { alignLift, extendLeftEdge } from "./layout";
+import { alignLift, extendLeftEdge, footerGrowthFor, MAX_FOOTER_GROWTH } from "./layout";
 import { scheduleLinkedSync } from "./linkedPlaylists";
 import { marksStore, metaStore, notifyMarksChanged } from "./marksStore";
 import { initMarkedTracksPage, setMarkedTracksPageVisible } from "./markedTracksPage";
@@ -738,6 +738,44 @@ function restoreShift(state: ShiftState | undefined) {
 	return undefined;
 }
 
+// TIDAL's footer is position: fixed, bottom-anchored, and its rows are centred vertically.
+// A stock footer is only 88 px tall — not enough for the controls row plus the 54 px rail
+// (40 + 54 > 88, with no headroom above the controls) — so the plugin grows the footer by the
+// shortfall and adds the same inset to the main container's bottom so the list still scrolls
+// clear of it. Restored on unload and whenever the full-footer layout is not in use.
+let footerGrowth = 0;
+let footerGrowthState: { footer: HTMLElement; main: HTMLElement | null; height: string; padBottom: string; applied: number } | undefined;
+function applyFooterGrowth(footer: HTMLElement, growth: number): void {
+	const main = document.querySelector<HTMLElement>('[class*="mainContainer"]');
+	if (footerGrowthState !== undefined && (footerGrowthState.footer !== footer || footerGrowthState.main !== main)) restoreFooterGrowth();
+	if (growth <= 0) {
+		restoreFooterGrowth();
+		return;
+	}
+	if (footerGrowthState === undefined) {
+		footerGrowthState = { footer, main, height: footer.style.height, padBottom: main?.style.paddingBottom ?? "", applied: 0 };
+	}
+	const state = footerGrowthState;
+	if (state.applied === growth) return;
+	// Natural height = live height (border-box, fixed) minus what we already added; likewise padding
+	const naturalHeight = Math.round(footer.getBoundingClientRect().height - state.applied);
+	footer.style.height = `${naturalHeight + growth}px`;
+	if (main !== null) {
+		const basePad = parseFloat(getComputedStyle(main).paddingBottom) - state.applied;
+		main.style.paddingBottom = `${Math.max(0, basePad) + growth}px`;
+	}
+	state.applied = growth;
+	footerGrowth = growth;
+}
+function restoreFooterGrowth(): void {
+	const state = footerGrowthState;
+	if (state === undefined) return;
+	state.footer.style.height = state.height;
+	if (state.main !== null) state.main.style.paddingBottom = state.padBottom;
+	footerGrowthState = undefined;
+	footerGrowth = 0;
+}
+
 function railColors(): RailColors {
 	const s = getComputedStyle(document.getElementById("footerPlayer") ?? document.body);
 	const text = s.getPropertyValue("--wave-color-text-main").trim() || "#ffffff";
@@ -775,8 +813,9 @@ function ensureRail(): HTMLCanvasElement {
 		controlsShift = restoreShift(controlsShift);
 		compactShift = restoreShift(compactShift);
 		utilityShift = restoreShift(utilityShift);
+		restoreFooterGrowth();
 	});
-	rail = canvas;
+	trail = canvas;
 	return canvas;
 }
 
@@ -797,13 +836,16 @@ function layoutRail(): boolean {
 		}) ??
 		bars[0] ??
 		null;
+	// no footer/bar/duration: hide the rail and put the footer and its content back
 	if (footer === null || bar === null || duration <= 0) {
 		if (rail !== undefined) rail.style.display = "none";
+		restoreFooterGrowth();
 		return false;
 	}
-	const rect = trackRect(bar);
+	let rect = trackRect(bar);
 	if (rect.width < 40 || rect.height <= 0 || rect.bottom < 0 || rect.top > innerHeight) {
 		if (rail !== undefined) rail.style.display = "none";
+		restoreFooterGrowth();
 		return false;
 	}
 	if (!settings.enabled) {
@@ -812,6 +854,7 @@ function layoutRail(): boolean {
 		controlsShift = restoreShift(controlsShift);
 		compactShift = restoreShift(compactShift);
 		utilityShift = restoreShift(utilityShift);
+		restoreFooterGrowth();
 		return false;
 	}
 	hideStock(rect.els);
@@ -837,6 +880,7 @@ function layoutRail(): boolean {
 		controlsShift = restoreShift(controlsShift);
 		compactShift = restoreShift(compactShift);
 		utilityShift = restoreShift(utilityShift);
+		restoreFooterGrowth();
 		const progressSection = mobileControls.querySelector('[class*="progressSection"]') as HTMLElement | null;
 		const progressInfo = mobileControls.querySelector('[class*="progressInfo"]') as HTMLElement | null;
 		const infoRow = mobileControls.querySelector('[class*="trackInfoRow"]') as HTMLElement | null;
@@ -859,6 +903,7 @@ function layoutRail(): boolean {
 	} else if (compact) {
 		controlsShift = restoreShift(controlsShift);
 		utilityShift = restoreShift(utilityShift);
+		restoreFooterGrowth();
 		showOwnTimes = true;
 		const controls = bar.closest('[class*="compactControls"]') as HTMLElement | null;
 		const container = controls ?? (bar.parentElement?.parentElement ?? footer);
@@ -888,45 +933,74 @@ function layoutRail(): boolean {
 		compactShift = restoreShift(compactShift);
 		const times: HTMLElement[] = [];
 		hideNonTimes(row, bar, times);
-		const footerRect = footer.getBoundingClientRect();
-		const rowRect = row.getBoundingClientRect();
+		let footerRect = footer.getBoundingClientRect();
+		let rowRect = row.getBoundingClientRect();
 		// Centre the waveform on TIDAL's own time labels when they are found, so the times
 		// sit level with the waveform whatever the row's own box measures
-		let centreY = rowRect.top + rowRect.height / 2;
-		if (times.length > 0) {
-			let top = Infinity;
-			let bottom = -Infinity;
-			for (const t of times) {
-				const r = t.getBoundingClientRect();
-				if (r.height <= 0) continue;
-				top = Math.min(top, r.top);
-				bottom = Math.max(bottom, r.bottom);
+		const timeCentre = () => {
+			let centre = rowRect.top + rowRect.height / 2;
+			if (times.length > 0) {
+				let top = Infinity;
+				let bottom = -Infinity;
+				for (const t of times) {
+					const r = t.getBoundingClientRect();
+					if (r.height <= 0) continue;
+					top = Math.min(top, r.top);
+					bottom = Math.max(bottom, r.bottom);
+				}
+				if (bottom > top) centre = (top + bottom) / 2;
 			}
-			if (bottom > top) centreY = (top + bottom) / 2;
-		}
+			return centre;
+		};
+		let centreY = timeCentre();
 		// Canvas spans the whole row (times at its ends stay visible); waveform uses the bar span
-		canvasLeft = rowRect.left;
-		canvasWidth = rowRect.width;
-		waveLeft = Math.max(0, rect.left - rowRect.left);
-		waveWidth = rect.width;
-		// Waveform centred on the time labels / seekbar row
-		canvasTop = centreY - RAIL_HEIGHT / 2;
-		// Lift the playback controls row: always enough to clear the rail by a little, never past the footer top
+		const placeRail = () => {
+			canvasLeft = rowRect.left;
+			canvasWidth = rowRect.width;
+			waveLeft = Math.max(0, rect.left - rowRect.left);
+			waveWidth = rect.width;
+			// Waveform centred on the time labels / seekbar row
+			canvasTop = centreY - RAIL_HEIGHT / 2;
+		};
+		placeRail();
+		// Lift the playback controls row: always enough to clear the rail by a little, and never
+		// past the footer top — growing a stock footer first when it has no room for either.
 		const controlsEl = (Array.from(section.children) as HTMLElement[]).find(
 			(child) => child !== row && !child.contains(bar) && child.getBoundingClientRect().height >= 24,
 		);
 		if (settings.liftControls && controlsEl !== undefined) {
-			const cr = controlsEl.getBoundingClientRect();
+			const measure = () => {
+				const cr = controlsEl.getBoundingClientRect();
+				const shift = controlsShift !== undefined && controlsShift.el === controlsEl ? controlsShift.shift : 0;
+				// Measure against TIDAL's own placement so the target is a total, not a per-frame delta
+				const unliftedTop = cr.top + shift;
+				const unliftedBottom = cr.bottom + shift;
+				return {
+					headroom: Math.floor(unliftedTop - footerRect.top - 2),
+					clearance: Math.max(0, Math.ceil(unliftedBottom + 2 - canvasTop)),
+				};
+			};
+			const before = measure();
+			const target = before.clearance + settings.liftBreathing;
+			// Rail bottom past the footer bottom would be clamped up into the controls row
+			const overflow = canvasTop + totalHeight - (footerRect.bottom - 2);
+			const growth = Math.max(0, Math.min(MAX_FOOTER_GROWTH, Math.round(footerGrowth + footerGrowthFor(before.headroom, overflow, target))));
+			if (growth !== footerGrowth) {
+				applyFooterGrowth(footer, growth);
+				// Growing the fixed footer moved its rows up by growth/2 and its top by growth;
+				// re-measure everything placed from live rects before placing the rail and lift
+				footerRect = footer.getBoundingClientRect();
+				rowRect = row.getBoundingClientRect();
+				rect = trackRect(bar);
+				centreY = timeCentre();
+				placeRail();
+			}
+			const after = measure();
 			const shift = controlsShift !== undefined && controlsShift.el === controlsEl ? controlsShift.shift : 0;
-			// Measure against TIDAL's own placement so the target is a total, not a per-frame delta
-			const unliftedTop = cr.top + shift;
-			const unliftedBottom = cr.bottom + shift;
-			const maxShift = Math.max(0, Math.floor(unliftedTop - footerRect.top - 2));
-			const clearance = Math.max(0, Math.ceil(unliftedBottom + 2 - canvasTop));
-			const target = Math.min(clearance + settings.liftBreathing, maxShift);
-			controlsShift = applyShift(controlsShift, controlsEl, target - shift);
+			controlsShift = applyShift(controlsShift, controlsEl, Math.min(after.clearance + settings.liftBreathing, after.headroom) - shift);
 		} else {
-			// Lifting turned off: put TIDAL's playback controls back where they were
+			// Lifting turned off: put TIDAL's playback controls (and any footer growth) back
+			restoreFooterGrowth();
 			controlsShift = restoreShift(controlsShift);
 		}
 		// Line the right-side utility row (thumbs, queue, sound output, volume, compact mode,
@@ -981,6 +1055,7 @@ function layoutRail(): boolean {
 		// Fallback: above the bar
 		compactShift = restoreShift(compactShift);
 		utilityShift = restoreShift(utilityShift);
+		restoreFooterGrowth();
 		waveWidth = rect.width;
 	}
 
