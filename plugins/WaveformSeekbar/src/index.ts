@@ -31,7 +31,7 @@ import {
 import { peaksFromAudio } from "./decode";
 import { fetchTrackGenresV2 } from "./genres";
 import { resolveDigitChord } from "./keys";
-import { alignLift, centeredLift, extendLeftEdge, footerGrowthTarget } from "./layout";
+import { alignLift, extendLeftEdge, MAX_FOOTER_GROWTH, STACK_MARGIN, stackedFooterHeight } from "./layout";
 import { scheduleLinkedSync } from "./linkedPlaylists";
 import { marksStore, metaStore, notifyMarksChanged } from "./marksStore";
 import { initMarkedTracksPage, setMarkedTracksPageVisible } from "./markedTracksPage";
@@ -605,6 +605,8 @@ let waveLeft = 0;
 let waveWidth = 0;
 /** True when TIDAL's own time labels are hidden/absent for the current layout, so the rail draws them. */
 let showOwnTimes = false;
+/** Waveform height for the current layout: the stock 40 px, or taller in the tight 2 px stack. */
+let railHeight = RAIL_HEIGHT;
 /** Slice of the track shown on the rail; the whole track until zoomed with the wheel. */
 let viewport: Viewport = FULL_VIEWPORT;
 /**
@@ -859,7 +861,8 @@ function layoutRail(): boolean {
 	}
 	hideStock(rect.els);
 
-	const totalHeight = RAIL_HEIGHT + LABEL_BAND;
+	railHeight = RAIL_HEIGHT;
+	let totalHeight = railHeight + LABEL_BAND;
 	let canvasLeft = rect.left;
 	let canvasWidth = rect.width;
 	let canvasTop = rect.top - 2 - totalHeight;
@@ -960,7 +963,7 @@ function layoutRail(): boolean {
 			waveLeft = Math.max(0, rect.left - rowRect.left);
 			waveWidth = rect.width;
 			// Waveform centred on the time labels / seekbar row
-			canvasTop = centreY - RAIL_HEIGHT / 2;
+			canvasTop = centreY - railHeight / 2;
 		};
 		placeRail();
 		// Lift the playback controls row: always enough to clear the rail by a little, and never
@@ -968,38 +971,45 @@ function layoutRail(): boolean {
 		const controlsEl = (Array.from(section.children) as HTMLElement[]).find(
 			(child) => child !== row && !child.contains(bar) && child.getBoundingClientRect().height >= 24,
 		);
+		/** True when the plugin grew the footer into the tight 2 px stack (rail under the buttons). */
+		let stacked = false;
 		if (settings.liftControls && controlsEl !== undefined) {
-			const measure = () => {
-				const cr = controlsEl.getBoundingClientRect();
-				const shift = controlsShift !== undefined && controlsShift.el === controlsEl ? controlsShift.shift : 0;
-				// Measure against TIDAL's own placement so the target is a total, not a per-frame delta
-				const unliftedTop = cr.top + shift;
-				const unliftedBottom = cr.bottom + shift;
-				return {
-					headroom: Math.floor(unliftedTop - footerRect.top - 2),
-					clearance: Math.max(0, Math.ceil(unliftedBottom + 2 - canvasTop)),
-				};
-			};
-			// Rail bottom past the footer bottom would be clamped up into the controls row
-			const overflow = canvasTop + totalHeight - (footerRect.bottom - 2);
-			const growth = footerGrowthTarget(footerGrowth, overflow, settings.liftBreathing);
+			const naturalFooterHeight = Math.round(footerRect.height - footerGrowth);
+			const wantedRail = RAIL_HEIGHT + settings.liftBreathing;
+			const wantedFooter = stackedFooterHeight(Math.round(controlsEl.getBoundingClientRect().height), wantedRail + LABEL_BAND);
+			const growth = settings.liftBreathing > 0 ? Math.max(0, Math.min(MAX_FOOTER_GROWTH, wantedFooter - naturalFooterHeight)) : 0;
 			if (growth !== footerGrowth) {
 				applyFooterGrowth(footer, growth);
 				// Growing the fixed footer moved its rows up by growth/2 and its top by growth;
-				// re-measure everything placed from live rects before placing the rail and lift
+				// re-measure everything placed from live rects
 				footerRect = footer.getBoundingClientRect();
 				rowRect = row.getBoundingClientRect();
 				rect = trackRect(bar);
 				centreY = timeCentre();
-				placeRail();
 			}
-			const after = measure();
-			const shift = controlsShift !== undefined && controlsShift.el === controlsEl ? controlsShift.shift : 0;
-			// A footer we grew: spend the height growing the margins equally top and bottom
-			// (centeredLift) — buttons and the rail keep the same distance from the footer edges.
-			// A naturally tall footer keeps the chosen breathing room above the rail.
-			const lift = growth > 0 ? centeredLift(after.headroom, canvasTop + totalHeight - (footerRect.bottom - 2)) : Math.min(after.clearance + settings.liftBreathing, after.headroom);
-			controlsShift = applyShift(controlsShift, controlsEl, lift - shift);
+			const shiftOf = () => (controlsShift !== undefined && controlsShift.el === controlsEl ? controlsShift.shift : 0);
+			const cr = controlsEl.getBoundingClientRect();
+			const headroom = Math.floor(cr.top + shiftOf() - footerRect.top - 2);
+			if (growth > 0) {
+				// Tight stack: buttons 2 px under the footer top, rail 2 px under the buttons, waveform
+				// height grows with the setting. The rail no longer sits on TIDAL's seekbar row, so it
+				// hides TIDAL's times and draws its own at the band ends.
+				stacked = true;
+				railHeight = wantedRail;
+				totalHeight = railHeight + LABEL_BAND;
+				controlsShift = applyShift(controlsShift, controlsEl, headroom - shiftOf());
+				canvasTop = controlsEl.getBoundingClientRect().bottom + STACK_MARGIN;
+				canvasLeft = rowRect.left;
+				canvasWidth = rowRect.width;
+				waveLeft = Math.max(0, rect.left - rowRect.left);
+				waveWidth = rect.width;
+			} else {
+				// A footer that is already tall enough: keep the rail on the seekbar row and lift
+				// the controls by the chosen breathing room within it
+				placeRail();
+				const clearance = Math.max(0, Math.ceil(cr.bottom + shiftOf() + 2 - canvasTop));
+				controlsShift = applyShift(controlsShift, controlsEl, Math.min(clearance + settings.liftBreathing, headroom) - shiftOf());
+			}
 		} else {
 			// Lifting turned off: put TIDAL's playback controls (and any footer growth) back
 			restoreFooterGrowth();
@@ -1036,13 +1046,15 @@ function layoutRail(): boolean {
 			}
 			if (infoRight > -Infinity) leftEdge = extendLeftEdge(rowRect.left, infoRight, EXTEND_LEFT_GAP_PX);
 		}
-		if (rightEdge > rowRect.right + 24 || leftEdge < rowRect.left - 16) {
-			// TIDAL's time labels sit inside the old scrubber row; the widened rail draws its own at its ends
+		if (stacked || rightEdge > rowRect.right + 24 || leftEdge < rowRect.left - 16) {
+			// TIDAL's time labels sit inside the old scrubber row; a widened or stacked rail draws its own at its ends
 			showOwnTimes = true;
-			canvasLeft = leftEdge;
-			canvasWidth = rightEdge - leftEdge;
-			waveLeft = 0;
-			waveWidth = canvasWidth;
+			if (rightEdge > rowRect.right + 24 || leftEdge < rowRect.left - 16) {
+				canvasLeft = leftEdge;
+				canvasWidth = rightEdge - leftEdge;
+				waveLeft = 0;
+				waveWidth = canvasWidth;
+			}
 			for (const t of times) hideStock([t]);
 			hiddenTimes = times;
 		} else {
@@ -1083,7 +1095,7 @@ function drawRail() {
 	if (ctx === null) return;
 	const dpr = Math.max(1, window.devicePixelRatio || 1);
 	const width = waveWidth;
-	const height = RAIL_HEIGHT + LABEL_BAND;
+	const height = railHeight + LABEL_BAND;
 	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 	ctx.clearRect(0, 0, rail.clientWidth, rail.clientHeight);
 	ctx.save();

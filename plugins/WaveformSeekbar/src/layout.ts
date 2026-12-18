@@ -23,32 +23,18 @@ export function alignLift(row: VerticalBox, target: VerticalBox, minTop: number)
 /** Cap on the extra footer height the plugin adds (px), so a footer that doesn't centre its content can't run away. */
 export const MAX_FOOTER_GROWTH = 64;
 
-/**
- * Footer growth target (px) for the current state: `current` growth corrected by `overflow`
- * (the rail's signed overhang past the footer bottom — negative when the rail already fits),
- * never below 0. Then 2 px per px of extra lift above the rail, but only for a footer the plugin
- * had to grow to fit the rail: a footer that is already tall enough (e.g. extended by other
- * plugins' rows) is left at its natural height and the lift just moves the controls within it.
- * Lift 0 ("none") never grows the footer — TIDAL's own footer, with no extra lift.
- * TIDAL pins its footer to the bottom and centres its rows, so 2 px of height moves the rows up
- * 1 px and the footer top up 2 px.
- */
-export function footerGrowthTarget(current: number, overflow: number, lift: number): number {
-	if (lift <= 0) return 0;
-	const fit = Math.max(0, current + 2 * overflow);
-	if (fit === 0) return 0;
-	return Math.min(MAX_FOOTER_GROWTH, fit + 2 * lift);
-}
+/** Vertical gap around each block in the plugin's own footer stack (top margin, button→rail, rail→bottom). */
+export const STACK_MARGIN = 2;
 
 /**
- * Lift (px) for the controls row on a footer the plugin grew, so the space above the controls
- * and below the rail are equal: `headroom` is the room above the controls row (footer top to
- * controls top minus 2) and `overflow` the rail's signed overhang past the footer bottom (2 px
- * margin included). Equal margins need lift = headroom + overflow; on a stock footer that is a
- * constant 15 px, which leaves a fixed 20 px gap between the buttons and the rail.
+ * Footer height (px) for the plugin's own vertical stack: margin, controls row, margin, rail
+ * (waveform + label band), margin. Used when the plugin grows a too-short footer — the waveform
+ * takes the height the setting asks for and every spacing stays 2 px, with the rail anchored
+ * 2 px under the lifted playback buttons instead of on TIDAL's seekbar row. Needs the plugin's
+ * own times at the rail band ends because the rail no longer sits on TIDAL's row centre.
  */
-export function centeredLift(headroom: number, overflow: number): number {
-	return Math.max(0, headroom + overflow);
+export function stackedFooterHeight(controlHeight: number, railTotalHeight: number): number {
+	return controlHeight + railTotalHeight + 3 * STACK_MARGIN;
 }
 
 /**
