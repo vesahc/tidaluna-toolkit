@@ -31,11 +31,11 @@ import {
 import { peaksFromAudio } from "./decode";
 import { fetchTrackGenresV2 } from "./genres";
 import { resolveDigitChord } from "./keys";
-import { alignLift, extendLeftEdge, MAX_FOOTER_GROWTH, STACK_MIDDLE_MARGIN, stackTopOffset, stackedFooterHeight } from "./layout";
+import { alignLift, effectiveTimePlacement, extendLeftEdge, MAX_FOOTER_GROWTH, STACK_MIDDLE_MARGIN, stackTopOffset, stackedFooterHeight } from "./layout";
 import { scheduleLinkedSync } from "./linkedPlaylists";
 import { marksStore, metaStore, notifyMarksChanged } from "./marksStore";
 import { initMarkedTracksPage, setMarkedTracksPageVisible } from "./markedTracksPage";
-import { LABEL_BAND, MARKER_HIT_PX, RAIL_HEIGHT, TIME_GUTTER_PX, columnCount, fractionAtX, markIndexAtX, paintRail, railBands, type MarkerGlyph, type RailColors } from "./paint";
+import { LABEL_BAND, MARKER_HIT_PX, RAIL_HEIGHT, TIME_GUTTER_PX, columnCount, fractionAtX, markIndexAtX, paintRail, railBands, type MarkerGlyph, type RailColors, type TimePlacement } from "./paint";
 import { PEAK_BUCKETS, packPeaks, shapeColumns, unpackPeaks } from "./peaks";
 import { MAX_EXTRAPOLATION_MS, positionAt } from "./playbackPosition";
 import { dropCachedPeaks, peaksStore, storePackedPeaks } from "./peaksStore";
@@ -55,9 +55,12 @@ const LOOKUP_INTERVAL_MS = 500;
 /** Gap (px) between the track info block and a rail extended left of its row. */
 const EXTEND_LEFT_GAP_PX = 8;
 
+/** Effective time placement for the current layout pass: "beside" falls back to "below" on narrow rails. */
+let railTimePlacement: TimePlacement = "below";
+
 /** Height of the text bands above and below the waveform for the current placement settings. */
-function railBandExtra(): number {
-	const b = railBands(LABEL_BAND, settings.markerBand, settings.timePlacement);
+function railBandExtra(timePlacement: TimePlacement = settings.timePlacement): number {
+	const b = railBands(LABEL_BAND, settings.markerBand, timePlacement);
 	return b.top + b.bottom;
 }
 
@@ -881,7 +884,8 @@ function layoutRail(): boolean {
 	hideStock(rect.els);
 
 	railHeight = RAIL_HEIGHT;
-	let totalHeight = railHeight + railBandExtra();
+	let timePlacement: TimePlacement = settings.timePlacement;
+	let totalHeight = railHeight + railBandExtra(timePlacement);
 	let canvasLeft = rect.left;
 	let canvasWidth = rect.width;
 	let canvasTop = rect.top - 2 - totalHeight;
@@ -918,6 +922,9 @@ function layoutRail(): boolean {
 		canvasWidth = boxRect.width;
 		waveLeft = 0;
 		waveWidth = boxRect.width;
+		// A narrow Now Playing page doesn't have room for side gutters: keep the times in the band
+		timePlacement = effectiveTimePlacement(settings.timePlacement, canvasWidth);
+		totalHeight = railHeight + railBandExtra(timePlacement);
 		const gap = Math.max(1, bottom - top);
 		canvasTop = top + Math.max(0, (gap - totalHeight) / 2);
 		if (canvasTop + totalHeight > innerHeight - 2) canvasTop = innerHeight - 2 - totalHeight;
@@ -932,6 +939,9 @@ function layoutRail(): boolean {
 		const containerRect = container.getBoundingClientRect();
 		const meta = controls?.querySelector('[class*="compactTrackMeta"]') as HTMLElement | null;
 		const playback = controls?.querySelector('[class*="compactPlaybackControls"]') as HTMLElement | null;
+		// The compact mini player is too narrow for side gutters: keep its times in the band below
+		timePlacement = effectiveTimePlacement(settings.timePlacement, rect.width);
+		totalHeight = railHeight + railBandExtra(timePlacement);
 		let gapTop = meta !== null ? meta.getBoundingClientRect().bottom + 2 : rect.top - 8;
 		let gapBottom = playback !== null ? playback.getBoundingClientRect().top - 2 : containerRect.bottom - 2;
 		if (settings.liftControls && playback !== null) {
@@ -995,7 +1005,7 @@ function layoutRail(): boolean {
 		if (settings.liftControls && controlsEl !== undefined) {
 			const naturalFooterHeight = Math.round(footerRect.height - footerGrowth);
 			const wantedRail = RAIL_HEIGHT + settings.liftBreathing;
-			const wantedFooter = stackedFooterHeight(Math.round(controlsEl.getBoundingClientRect().height), wantedRail + railBandExtra());
+			const wantedFooter = stackedFooterHeight(Math.round(controlsEl.getBoundingClientRect().height), wantedRail + railBandExtra(timePlacement));
 			const growth = settings.liftBreathing > 0 ? Math.max(0, Math.min(MAX_FOOTER_GROWTH, wantedFooter - naturalFooterHeight)) : 0;
 			if (growth !== footerGrowth) {
 				applyFooterGrowth(footer, growth);
@@ -1017,7 +1027,7 @@ function layoutRail(): boolean {
 				// TIDAL's seekbar row, so it hides TIDAL's times and draws its own at the band ends.
 				stacked = true;
 				railHeight = wantedRail;
-				totalHeight = railHeight + railBandExtra();
+				totalHeight = railHeight + railBandExtra(timePlacement);
 				// A footer naturally taller than the stack (genre/date rows) splits its spare height
 				// between the top and bottom margins instead of leaving it all at the bottom.
 				const topOffset = stackTopOffset(naturalFooterHeight, wantedFooter);
@@ -1099,7 +1109,8 @@ function layoutRail(): boolean {
 
 	// Times beside the waveform: keep a gutter at both ends of the canvas for them, shrinking
 	// the waveform when the rail was extended to the canvas edges
-	if (showOwnTimes && settings.timePlacement === "beside" && canvasWidth >= TIME_GUTTER_PX * 2 + 40) {
+	railTimePlacement = timePlacement;
+	if (showOwnTimes && railTimePlacement === "beside" && canvasWidth >= TIME_GUTTER_PX * 2 + 40) {
 		waveLeft = Math.max(waveLeft, TIME_GUTTER_PX);
 		waveWidth = Math.max(1, Math.min(waveWidth, canvasWidth - waveLeft - TIME_GUTTER_PX));
 	}
@@ -1126,7 +1137,7 @@ function drawRail() {
 	if (ctx === null) return;
 	const dpr = Math.max(1, window.devicePixelRatio || 1);
 	const width = waveWidth;
-	const height = railHeight + railBandExtra();
+	const height = railHeight + railBandExtra(railTimePlacement);
 	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 	ctx.clearRect(0, 0, rail.clientWidth, rail.clientHeight);
 	ctx.save();
@@ -1162,7 +1173,7 @@ function drawRail() {
 		revealLabels: !dragging && hoverInView,
 		labelBand: LABEL_BAND,
 		markerBand: settings.markerBand,
-		timePlacement: settings.timePlacement,
+		timePlacement: railTimePlacement,
 		colorMode: settings.colorMode,
 		...(showOwnTimes
 			? { elapsed: formatTime(position), remaining: `-${formatTime(Math.max(0, duration - position))}` }

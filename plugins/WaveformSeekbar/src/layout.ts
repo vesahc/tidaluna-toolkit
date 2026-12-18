@@ -4,6 +4,8 @@ export interface VerticalBox {
 	height: number;
 }
 
+import type { TimePlacement } from "./paint";
+
 /** Extra breathing room (px) choices above the rail for the lifted playback row. */
 export const LIFT_BREATHING_OPTIONS = [0, 4, 8, 12, 16] as const;
 export type LiftBreathing = (typeof LIFT_BREATHING_OPTIONS)[number];
@@ -57,4 +59,16 @@ export function stackTopOffset(naturalFooterHeight: number, wantedFooterHeight: 
 export function extendLeftEdge(rowLeft: number, infoRight: number, gap: number, minGain = 16): number {
 	const edge = infoRight + gap;
 	return rowLeft - edge >= minGain ? edge : rowLeft;
+}
+
+/** Canvases narrower than this (compact mini player, narrow Now Playing) don't have room for side times. */
+export const BESIDE_MIN_WIDTH_PX = 480;
+
+/**
+ * Where the rail really draws its times for a canvas of `canvasWidth`. `beside` needs a 48 px
+ * gutter on each end, which would swallow a small rail (the compact mini player), so narrow
+ * canvases fall back to the time band below the waveform instead.
+ */
+export function effectiveTimePlacement(chosen: TimePlacement, canvasWidth: number): TimePlacement {
+	return chosen === "beside" && canvasWidth < BESIDE_MIN_WIDTH_PX ? "below" : chosen;
 }
