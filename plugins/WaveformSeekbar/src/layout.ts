@@ -28,7 +28,7 @@ export const STACK_TOP_MARGIN = 2;
 /** Gap (px) between the buttons row and the waveform in the plugin's own footer stack. */
 export const STACK_MIDDLE_MARGIN = 6;
 /** Gap (px) between the rail (label band bottom) and the footer bottom in the plugin's own footer stack. */
-export const STACK_BOTTOM_MARGIN = 3;
+export const STACK_BOTTOM_MARGIN = 2;
 
 /**
  * Footer height (px) for the plugin's own vertical stack: top margin, controls row, middle
@@ -40,6 +40,14 @@ export const STACK_BOTTOM_MARGIN = 3;
  */
 export function stackedFooterHeight(controlHeight: number, railTotalHeight: number): number {
 	return STACK_TOP_MARGIN + controlHeight + STACK_MIDDLE_MARGIN + railTotalHeight + STACK_BOTTOM_MARGIN;
+}
+
+/**
+ * Extra px added above the stack when the natural footer is taller than it needs (e.g. genre/date
+ * rows): half the leftover, floored, so the spare height splits evenly between top and bottom.
+ */
+export function stackTopOffset(naturalFooterHeight: number, wantedFooterHeight: number): number {
+	return Math.max(0, Math.floor((naturalFooterHeight - wantedFooterHeight) / 2));
 }
 
 /**

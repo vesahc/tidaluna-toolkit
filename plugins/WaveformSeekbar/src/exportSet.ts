@@ -10,7 +10,7 @@ export const EXPORT_VERSION = 1;
 
 /** Must match `plugins/WaveformSeekbar/package.json` — a test enforces it. */
 export const PRODUCT_NAME = "tidaluna-toolkit";
-export const PRODUCT_VERSION = "0.7.0";
+export const PRODUCT_VERSION = "0.7.1";
 
 /** Hot cues as a sparse `{ "1": 42.5, "10": 180 }` map, keyed by slot number. */
 export type ExportHotCues = Record<string, number>;
