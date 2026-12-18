@@ -24,7 +24,7 @@ export function alignLift(row: VerticalBox, target: VerticalBox, minTop: number)
 export const MAX_FOOTER_GROWTH = 64;
 
 /** Gap (px) between the footer top and the buttons in the plugin's own footer stack. */
-export const STACK_TOP_MARGIN = 3;
+export const STACK_TOP_MARGIN = 4;
 /** Gap (px) above and below the waveform in the plugin's own footer stack (buttons→rail, rail→bottom). */
 export const STACK_MIDDLE_MARGIN = 6;
 
