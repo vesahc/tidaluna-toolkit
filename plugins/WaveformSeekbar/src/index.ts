@@ -995,7 +995,11 @@ function layoutRail(): boolean {
 			}
 			const after = measure();
 			const shift = controlsShift !== undefined && controlsShift.el === controlsEl ? controlsShift.shift : 0;
-			controlsShift = applyShift(controlsShift, controlsEl, Math.min(after.clearance + settings.liftBreathing, after.headroom) - shift);
+			// A footer we grew has top slack (rows are centred): spend all of it lifting the controls
+			// so the buttons keep the stock 2 px margin under the footer top and the extra height
+			// shows up as gap above the rail. A naturally tall footer keeps the chosen breathing room.
+			const lift = growth > 0 ? after.headroom : Math.min(after.clearance + settings.liftBreathing, after.headroom);
+			controlsShift = applyShift(controlsShift, controlsEl, lift - shift);
 		} else {
 			// Lifting turned off: put TIDAL's playback controls (and any footer growth) back
 			restoreFooterGrowth();

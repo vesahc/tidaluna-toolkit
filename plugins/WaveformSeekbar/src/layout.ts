@@ -29,10 +29,12 @@ export const MAX_FOOTER_GROWTH = 64;
  * never below 0. Then 2 px per px of extra lift above the rail, but only for a footer the plugin
  * had to grow to fit the rail: a footer that is already tall enough (e.g. extended by other
  * plugins' rows) is left at its natural height and the lift just moves the controls within it.
+ * Lift 0 ("none") never grows the footer — TIDAL's own footer, with no extra lift.
  * TIDAL pins its footer to the bottom and centres its rows, so 2 px of height moves the rows up
  * 1 px and the footer top up 2 px.
  */
 export function footerGrowthTarget(current: number, overflow: number, lift: number): number {
+	if (lift <= 0) return 0;
 	const fit = Math.max(0, current + 2 * overflow);
 	if (fit === 0) return 0;
 	return Math.min(MAX_FOOTER_GROWTH, fit + 2 * lift);

@@ -6,8 +6,10 @@ import { alignLift, extendLeftEdge, footerGrowthTarget, LIFT_BREATHING_OPTIONS, 
 test("footerGrowthTarget grows a stock 88 px footer so the rail fits below the controls", () => {
 	// Stock TIDAL footer measured 2026-12: 88 px tall, controls 747..787, seekbar row centre 812,
 	// footer bottom 833 → the 54 px rail overhangs the footer bottom by 15 px → +30 px fit.
-	assert.equal(footerGrowthTarget(0, 15, 0), 30);
-	assert.ok(30 <= MAX_FOOTER_GROWTH);
+	// None (lift 0) leaves TIDAL's footer alone.
+	assert.equal(footerGrowthTarget(0, 15, 0), 0);
+	assert.equal(footerGrowthTarget(0, 15, 4), 38);
+	assert.ok(38 <= MAX_FOOTER_GROWTH);
 });
 
 test("footerGrowthTarget adds 2 px of footer height per px of extra lift on top of the fit", () => {
