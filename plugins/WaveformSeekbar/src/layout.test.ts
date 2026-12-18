@@ -3,15 +3,15 @@ import { test } from "node:test";
 
 import { alignLift, extendLeftEdge, LIFT_BREATHING_OPTIONS, MAX_FOOTER_GROWTH, STACK_MIDDLE_MARGIN, STACK_TOP_MARGIN, stackedFooterHeight } from "./layout.ts";
 
-test("stackedFooterHeight is buttons + rail + 2 px top + 4 px above and below the rail", () => {
+test("stackedFooterHeight is buttons + rail + 3 px top + 6 px above and below the rail", () => {
 	// Stock TIDAL footer probe: playback row 40 px, rail = waveform + 14 px label band.
-	assert.equal(STACK_TOP_MARGIN, 2);
-	assert.equal(STACK_MIDDLE_MARGIN, 4);
-	assert.equal(stackedFooterHeight(40, 40 + 14), 104);
-	// Each +4 px of setting grows the waveform → footers 108 / 112 / 116 / 120.
-	assert.equal(stackedFooterHeight(40, 44 + 14), 108);
-	assert.equal(stackedFooterHeight(40, 56 + 14), 120);
-	assert.ok(120 - 88 <= MAX_FOOTER_GROWTH);
+	assert.equal(STACK_TOP_MARGIN, 3);
+	assert.equal(STACK_MIDDLE_MARGIN, 6);
+	assert.equal(stackedFooterHeight(40, 40 + 14), 109);
+	// Each +4 px of setting grows the waveform → footers 113 / 118 / 122 / 127.
+	assert.equal(stackedFooterHeight(40, 44 + 14), 113);
+	assert.equal(stackedFooterHeight(40, 56 + 14), 127);
+	assert.ok(127 - 88 <= MAX_FOOTER_GROWTH);
 });
 
 test("LIFT_BREATHING_OPTIONS offers the default 8 px among ascending choices", () => {
