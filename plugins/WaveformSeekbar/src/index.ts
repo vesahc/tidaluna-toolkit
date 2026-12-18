@@ -815,7 +815,7 @@ function ensureRail(): HTMLCanvasElement {
 		utilityShift = restoreShift(utilityShift);
 		restoreFooterGrowth();
 	});
-	trail = canvas;
+	rail = canvas;
 	return canvas;
 }
 
