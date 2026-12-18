@@ -24,14 +24,18 @@ export function alignLift(row: VerticalBox, target: VerticalBox, minTop: number)
 export const MAX_FOOTER_GROWTH = 64;
 
 /**
- * Change in footer height (px) needed so the controls row can lift by `target` px and the rail
- * fits inside the footer, given the `headroom` above the controls and the `overflow` below the
- * rail (signed: negative when there is slack) measured in the footer's current state. TIDAL pins
- * its footer to the bottom and centres its rows, so every 2 px of height moves the rows up 1 px
- * and the footer top up 2 px. The result is signed: negative means the footer can shrink back.
+ * Footer growth target (px) for the current state: `current` growth corrected by `overflow`
+ * (the rail's signed overhang past the footer bottom — negative when the rail already fits),
+ * never below 0. Then 2 px per px of extra lift above the rail, but only for a footer the plugin
+ * had to grow to fit the rail: a footer that is already tall enough (e.g. extended by other
+ * plugins' rows) is left at its natural height and the lift just moves the controls within it.
+ * TIDAL pins its footer to the bottom and centres its rows, so 2 px of height moves the rows up
+ * 1 px and the footer top up 2 px.
  */
-export function footerGrowthFor(headroom: number, overflow: number, target: number): number {
-	return 2 * Math.max(target - headroom, overflow);
+export function footerGrowthTarget(current: number, overflow: number, lift: number): number {
+	const fit = Math.max(0, current + 2 * overflow);
+	if (fit === 0) return 0;
+	return Math.min(MAX_FOOTER_GROWTH, fit + 2 * lift);
 }
 
 /**

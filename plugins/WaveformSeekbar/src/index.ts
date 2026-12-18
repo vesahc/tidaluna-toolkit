@@ -31,7 +31,7 @@ import {
 import { peaksFromAudio } from "./decode";
 import { fetchTrackGenresV2 } from "./genres";
 import { resolveDigitChord } from "./keys";
-import { alignLift, extendLeftEdge, footerGrowthFor, MAX_FOOTER_GROWTH } from "./layout";
+import { alignLift, extendLeftEdge, footerGrowthTarget } from "./layout";
 import { scheduleLinkedSync } from "./linkedPlaylists";
 import { marksStore, metaStore, notifyMarksChanged } from "./marksStore";
 import { initMarkedTracksPage, setMarkedTracksPageVisible } from "./markedTracksPage";
@@ -980,11 +980,9 @@ function layoutRail(): boolean {
 					clearance: Math.max(0, Math.ceil(unliftedBottom + 2 - canvasTop)),
 				};
 			};
-			const before = measure();
-			const target = before.clearance + settings.liftBreathing;
 			// Rail bottom past the footer bottom would be clamped up into the controls row
 			const overflow = canvasTop + totalHeight - (footerRect.bottom - 2);
-			const growth = Math.max(0, Math.min(MAX_FOOTER_GROWTH, Math.round(footerGrowth + footerGrowthFor(before.headroom, overflow, target))));
+			const growth = footerGrowthTarget(footerGrowth, overflow, settings.liftBreathing);
 			if (growth !== footerGrowth) {
 				applyFooterGrowth(footer, growth);
 				// Growing the fixed footer moved its rows up by growth/2 and its top by growth;

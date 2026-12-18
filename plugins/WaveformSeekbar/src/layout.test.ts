@@ -1,25 +1,28 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { alignLift, extendLeftEdge, footerGrowthFor, LIFT_BREATHING_OPTIONS, MAX_FOOTER_GROWTH } from "./layout.ts";
+import { alignLift, extendLeftEdge, footerGrowthTarget, LIFT_BREATHING_OPTIONS, MAX_FOOTER_GROWTH } from "./layout.ts";
 
-test("footerGrowthFor grows a stock 88 px footer so the rail fits below the controls", () => {
+test("footerGrowthTarget grows a stock 88 px footer so the rail fits below the controls", () => {
 	// Stock TIDAL footer measured 2026-12: 88 px tall, controls 747..787, seekbar row centre 812,
-	// footer bottom 833 → no headroom above the controls, rail overhangs the footer by 15 px.
-	// With the default 8 px breathing the rail-fit need (15) dominates → 2*15 = 30 px.
-	assert.equal(footerGrowthFor(0, 15, 8), 30);
+	// footer bottom 833 → the 54 px rail overhangs the footer bottom by 15 px → +30 px fit.
+	assert.equal(footerGrowthTarget(0, 15, 0), 30);
 	assert.ok(30 <= MAX_FOOTER_GROWTH);
 });
 
-test("footerGrowthFor shrinks back (negative) when the footer already has room to spare", () => {
-	// 123 px footer with the genres rows: ~20 px headroom, rail 5 px inside the footer.
-	// Lift asks for 12 px less, bottom has 5 px slack → the smaller shrink wins.
-	assert.equal(footerGrowthFor(20, -5, 8), -10);
+test("footerGrowthTarget adds 2 px of footer height per px of extra lift on top of the fit", () => {
+	// Stock footer at the default 8 px breathing: 30 fit + 16 lift = 46 → footer 88 → 134.
+	assert.equal(footerGrowthTarget(0, 15, 8), 46);
+	assert.equal(footerGrowthTarget(0, 15, 16), 62);
+	// Already grown 46 px: rail sits 8 px inside → fit correction is 46 - 16 = 30 → stays 46.
+	assert.equal(footerGrowthTarget(46, -8, 8), 46);
 });
 
-test("footerGrowthFor grows for the lift alone when the rail already fits", () => {
-	// Only 4 px of headroom for an 8 px breathing target → 4 px more, 8 px of footer height.
-	assert.equal(footerGrowthFor(4, -20, 8), 8);
+test("footerGrowthTarget leaves a footer that is already tall enough untouched at every lift", () => {
+	// 123 px genres/date footer where the rail already fits: no growth, the lift moves the controls inside it.
+	assert.equal(footerGrowthTarget(0, -10, 4), 0);
+	assert.equal(footerGrowthTarget(0, -10, 8), 0);
+	assert.equal(footerGrowthTarget(0, -10, 0), 0);
 });
 
 test("LIFT_BREATHING_OPTIONS offers the default 8 px among ascending choices", () => {
