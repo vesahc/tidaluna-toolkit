@@ -28,7 +28,7 @@ export const STACK_TOP_MARGIN = 2;
 /** Gap (px) between the buttons row and the waveform in the plugin's own footer stack. */
 export const STACK_MIDDLE_MARGIN = 6;
 /** Gap (px) between the rail (label band bottom) and the footer bottom in the plugin's own footer stack. */
-export const STACK_BOTTOM_MARGIN = 4;
+export const STACK_BOTTOM_MARGIN = 3;
 
 /**
  * Footer height (px) for the plugin's own vertical stack: top margin, controls row, middle

@@ -24,11 +24,11 @@ export interface PluginSettings {
 	zoom: boolean;
 }
 
-export const defaultSettings: PluginSettings = { enabled: true, hotkeys: true, colorMode: "power", liftControls: true, liftBreathing: 8, liftRightControls: true, extendLeft: true, showMarkedTracks: true, zoom: true };
+export const defaultSettings: PluginSettings = { enabled: true, hotkeys: true, colorMode: "power", liftControls: true, liftBreathing: 4, liftRightControls: true, extendLeft: true, showMarkedTracks: true, zoom: true };
 
 export const settings = await ReactiveStore.getPluginStorage<PluginSettings>("WaveformSeekbar.settings", defaultSettings);
 if (settings.colorMode !== "power" && settings.colorMode !== "flat" && settings.colorMode !== "mono") settings.colorMode = "power";
-if (!(LIFT_BREATHING_OPTIONS as readonly number[]).includes(settings.liftBreathing)) settings.liftBreathing = 8;
+if (!(LIFT_BREATHING_OPTIONS as readonly number[]).includes(settings.liftBreathing)) settings.liftBreathing = 4;
 if (typeof settings.liftRightControls !== "boolean") settings.liftRightControls = true;
 if (typeof settings.extendLeft !== "boolean") settings.extendLeft = true;
 if (typeof settings.showMarkedTracks !== "boolean") settings.showMarkedTracks = true;

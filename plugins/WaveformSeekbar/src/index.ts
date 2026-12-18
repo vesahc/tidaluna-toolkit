@@ -821,6 +821,18 @@ function ensureRail(): HTMLCanvasElement {
 	return canvas;
 }
 
+// Other plugins loading/unloading changes the footer (genre/date rows, artwork) without a window
+// resize; observe it so a paused rail re-measures instead of waiting for the next hover or reload.
+let footerObserver: ResizeObserver | undefined;
+let watchedFooter: HTMLElement | undefined;
+function watchFooter(footer: HTMLElement): void {
+	if (watchedFooter === footer) return;
+	footerObserver?.disconnect();
+	watchedFooter = footer;
+	footerObserver = new ResizeObserver(() => requestDraw());
+	footerObserver.observe(footer);
+}
+
 function layoutRail(): boolean {
 	const now = performance.now();
 	if (rail === undefined && now - lastLookup < LOOKUP_INTERVAL_MS) return false;
@@ -844,6 +856,7 @@ function layoutRail(): boolean {
 		restoreFooterGrowth();
 		return false;
 	}
+	watchFooter(footer);
 	let rect = trackRect(bar);
 	if (rect.width < 40 || rect.height <= 0 || rect.bottom < 0 || rect.top > innerHeight) {
 		if (rail !== undefined) rail.style.display = "none";
@@ -1727,6 +1740,9 @@ window.addEventListener("resize", requestDraw);
 unloads.add(() => {
 	cancelPrefetch();
 	closeLabelEditor(false);
+	footerObserver?.disconnect();
+	footerObserver = undefined;
+	watchedFooter = undefined;
 	window.removeEventListener("keydown", onKeyDown, true);
 	window.removeEventListener("resize", requestDraw);
 });
