@@ -11,7 +11,7 @@
 		"type": "git",
 		"url": "https://github.com/vesahc/tidaluna-toolkit.git"
 	},
-	"license": "MIT",
+	"license": "SEE LICENSE IN LICENSE",
 	"type": "module",
 	"private": true,
 	"scripts": {

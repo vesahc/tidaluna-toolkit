@@ -7,7 +7,7 @@
 		"url": "https://github.com/vesahc"
 	},
 	"homepage": "https://github.com/vesahc/tidaluna-toolkit#readme",
-	"license": "MIT",
+	"license": "SEE LICENSE IN ../../LICENSE",
 	"main": "./src/index.ts",
 	"type": "module"
 }
