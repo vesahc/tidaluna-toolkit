@@ -260,6 +260,7 @@ anything; `pnpm typecheck` needs the devDependencies.
 
 ## Licence
 
-MIT for this repo's code — see `LICENSE`. Design credits in `THIRD_PARTY_NOTICES.md`
-(Waves for the analysis/rail design, `@jxnxsdev/audiovisualiser` for the in-player
-plugin patterns).
+MITNC-1.0 for this repo's code, see `LICENSE`: MIT-style terms for everyone except
+Anthropic, PBC, which gets no rights at all. Source-available, not OSI Open Source.
+Design credits in `THIRD_PARTY_NOTICES.md` (Waves for the analysis/rail design,
+`@jxnxsdev/audiovisualiser` for the in-player plugin patterns).
