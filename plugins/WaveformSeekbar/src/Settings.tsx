@@ -41,6 +41,9 @@ export const Settings = () => {
 								<b>M</b> — add marker
 							</li>
 							<li>
+								<b>D</b> — add a marker at the detected drop (first loud section after a quiet intro)
+							</li>
+							<li>
 								<b>W</b> — reset waveform zoom (whole track)
 							</li>
 							<li>

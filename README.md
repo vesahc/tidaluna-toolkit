@@ -36,6 +36,12 @@ and **hot cues** per track.
   in the label strip below the waveform; markers dropped with `M` show a running badge
   `M1`, `M2`, … in time order; a marker's own label shows on hover. The nearest notch
   brightens under the pointer. Right-click a notch (or cue) to remove it.
+- **Auto drop marker** — press `D` to add a marker labelled `drop` at the first sustained
+  loud section after a quiet intro, detected from the cached loudness shape (no extra audio
+  read or DSP pass; BPM/key still come from TIDAL's metadata). Needs at least ~2 s of quiet
+  intro and ~2 s of loud after it, so tracks that start loud get no marker (the key falls
+  through). Undoable with `Cmd`/`Ctrl`+`Z`; a second press on the same spot does not add a
+  duplicate.
 - **Edit marks** — drag a notch to move its marker or hot cue (the label strip shows the
   time while dragging; nothing is saved until you drop it). Double-click a hot cue or marker to
   rename its label (Enter saves, Escape cancels, empty clears it; existing labels are suggested
@@ -176,6 +182,7 @@ or add that URL as a store. Luna derives the plugin's update URL from the store 
 | `Cmd`/`Ctrl`+`Shift`+`R` | Recompute the current track's waveform (drops its cached peaks first) |
 | `Cmd`+`Z` / `Ctrl`+`Z` | Undo the last marker or hot cue edit |
 | `M` | Add a marker at the playhead |
+| `D` | Add an automatic marker at the detected drop (first loud section after a quiet intro) |
 | `W` | Reset the waveform zoom (show the whole track) |
 | `Alt`+`←` / `Alt`+`→` | Jump to the previous / next marker or cue (wraps around) |
 | `Alt`+`Shift`+`←` / `→` | Nudge the nearest mark (within 2 s of the playhead) 10 ms earlier / later |
