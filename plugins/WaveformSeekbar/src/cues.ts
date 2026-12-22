@@ -12,6 +12,12 @@ export interface Marker {
 	label?: string;
 }
 
+/** A saved A-B loop region for a track, in seconds. */
+export interface LoopRegion {
+	start: number;
+	end: number;
+}
+
 export interface TrackMarks {
 	/** Slot 1..10 at index slot-1; null when empty. */
 	slots: (number | null)[];
@@ -19,6 +25,8 @@ export interface TrackMarks {
 	markers: Marker[];
 	/** Optional label per hot cue at index slot-1; omitted while no hot cue has a label. */
 	slotLabels?: (string | null)[];
+	/** Saved loop regions, sorted by start; omitted while none are saved. */
+	loops?: LoopRegion[];
 }
 
 export const emptyMarks = (): TrackMarks => ({ slots: new Array<number | null>(SLOTS).fill(null), markers: [] });
@@ -34,6 +42,15 @@ const labelsOf = (marks: TrackMarks): (string | null)[] | undefined => (marks.sl
 
 /** Slot-label field to spread into a result object: a fresh copy when present, nothing otherwise. */
 const carryLabels = (marks: TrackMarks): Pick<TrackMarks, "slotLabels"> | Record<string, never> => (marks.slotLabels === undefined ? {} : { slotLabels: [...marks.slotLabels] });
+
+/** Saved-loop field to spread into a result object: a fresh copy when present, nothing otherwise. */
+const carryLoops = (marks: TrackMarks): Pick<TrackMarks, "loops"> | Record<string, never> =>
+	marks.loops === undefined || marks.loops.length === 0 ? {} : { loops: marks.loops.map((loop) => ({ ...loop })) };
+
+/** Encode a loop list, dropping the field while it is empty. */
+function finishLoops(loops: LoopRegion[]): Pick<TrackMarks, "loops"> | Record<string, never> {
+	return loops.length > 0 ? { loops: loops.map((loop) => ({ ...loop })) } : {};
+}
 
 /** Drop an all-empty label list so ordinary objects never carry dead fields. */
 function finishLabels(labels: (string | null)[] | undefined): Pick<TrackMarks, "slotLabels"> | Record<string, never> {
@@ -72,6 +89,19 @@ export function normalizeMarks(raw: Partial<TrackMarks> | undefined | null): Tra
 		}
 		marks.markers.sort((a, b) => a.time - b.time);
 	}
+	if (Array.isArray(raw?.loops)) {
+		const loops: LoopRegion[] = [];
+		for (const item of raw.loops) {
+			if (item === null || typeof item !== "object") continue;
+			const start = roundMs(typeof item.start === "number" && Number.isFinite(item.start) ? item.start : NaN);
+			const end = roundMs(typeof item.end === "number" && Number.isFinite(item.end) ? item.end : NaN);
+			if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
+			if (loops.some((loop) => loop.start === start && loop.end === end)) continue;
+			loops.push({ start, end });
+		}
+		loops.sort((a, b) => a.start - b.start || a.end - b.end);
+		if (loops.length > 0) marks.loops = loops;
+	}
 	return marks;
 }
 
@@ -107,7 +137,7 @@ export function setSlotLabel(marks: TrackMarks, slot: number, label: string | un
 	if ((current ?? "") === clean) return marks;
 	const labels = labelsOf(marks) ?? new Array<string | null>(SLOTS).fill(null);
 	labels[slot - 1] = clean === "" ? null : clean;
-	return { slots: [...marks.slots], markers: [...marks.markers], ...finishLabels(labels) };
+	return { slots: [...marks.slots], markers: [...marks.markers], ...finishLabels(labels), ...carryLoops(marks) };
 }
 
 /** Copy of `marks` with `slot` set to `time` (replaces what was there). */
@@ -115,7 +145,7 @@ export function setSlot(marks: TrackMarks, slot: number, time: number): TrackMar
 	if (!isValidSlot(slot) || !Number.isFinite(time)) return marks;
 	const slots = [...marks.slots];
 	slots[slot - 1] = roundMs(time);
-	return { slots, markers: [...marks.markers], ...carryLabels(marks) };
+	return { slots, markers: [...marks.markers], ...carryLabels(marks), ...carryLoops(marks) };
 }
 
 /** Copy of `marks` with `slot` emptied (its label goes with it). No-op when it already was. */
@@ -127,7 +157,7 @@ export function clearSlot(marks: TrackMarks, slot: number): TrackMarks {
 	if (labels !== undefined) {
 		labels[slot - 1] = null;
 	}
-	return { slots, markers: [...marks.markers], ...finishLabels(labels) };
+	return { slots, markers: [...marks.markers], ...finishLabels(labels), ...carryLoops(marks) };
 }
 
 /** Copy of `marks` with a labelled marker added, kept sorted. */
@@ -136,14 +166,14 @@ export function addMarker(marks: TrackMarks, time: number, label?: string): Trac
 	const marker: Marker = { time: roundMs(time) };
 	if (label !== undefined && label !== "") marker.label = label;
 	const markers = [...marks.markers, marker].sort((a, b) => a.time - b.time);
-	return { slots: [...marks.slots], markers, ...carryLabels(marks) };
+	return { slots: [...marks.slots], markers, ...carryLabels(marks), ...carryLoops(marks) };
 }
 
 /** Copy of `marks` with the marker at `index` removed. */
 export function removeMarkerAt(marks: TrackMarks, index: number): TrackMarks {
 	if (index < 0 || index >= marks.markers.length) return marks;
 	const markers = marks.markers.filter((_, i) => i !== index);
-	return { slots: [...marks.slots], markers, ...carryLabels(marks) };
+	return { slots: [...marks.slots], markers, ...carryLabels(marks), ...carryLoops(marks) };
 }
 
 /** Longest marker label kept; anything longer is cut. */
@@ -161,7 +191,7 @@ export function moveMarker(marks: TrackMarks, index: number, time: number): Trac
 	if (old.time === rounded) return marks;
 	const moved: Marker = { ...old, time: rounded };
 	const markers = marks.markers.map((m, i) => (i === index ? moved : m)).sort((a, b) => a.time - b.time);
-	return { slots: [...marks.slots], markers, ...carryLabels(marks) };
+	return { slots: [...marks.slots], markers, ...carryLabels(marks), ...carryLoops(marks) };
 }
 
 /** Copy of `marks` with the marker at `index` labelled `label`; an empty label removes it. */
@@ -176,7 +206,7 @@ export function setMarkerLabel(marks: TrackMarks, index: number, label: string |
 		if (clean !== "") next.label = clean;
 		return next;
 	});
-	return { slots: [...marks.slots], markers, ...carryLabels(marks) };
+	return { slots: [...marks.slots], markers, ...carryLabels(marks), ...carryLoops(marks) };
 }
 
 /**
@@ -204,7 +234,30 @@ export function promoteMarkers(marks: TrackMarks): TrackMarks {
 		}
 	}
 	const remaining = sorted.slice(take).map((m) => ({ ...m }));
-	return { slots, markers: remaining, ...finishLabels(labels) };
+	return { slots, markers: remaining, ...finishLabels(labels), ...carryLoops(marks) };
+}
+
+/** Copy of `marks` with a saved loop region added; identical bounds are a no-op. */
+export function addLoop(marks: TrackMarks, start: number, end: number): TrackMarks {
+	if (!Number.isFinite(start) || !Number.isFinite(end)) return marks;
+	const a = roundMs(start);
+	const b = roundMs(end);
+	if (b <= a) return marks;
+	const loops = marks.loops === undefined ? [] : marks.loops.map((loop) => ({ ...loop }));
+	if (loops.some((loop) => loop.start === a && loop.end === b)) return marks;
+	loops.push({ start: a, end: b });
+	loops.sort((x, y) => x.start - y.start || x.end - y.end);
+	return { slots: [...marks.slots], markers: [...marks.markers], ...carryLabels(marks), ...finishLoops(loops) };
+}
+
+/** Copy of `marks` with the saved loop matching `start`/`end` removed; markers stay. */
+export function removeLoop(marks: TrackMarks, start: number, end: number): TrackMarks {
+	if (marks.loops === undefined) return marks;
+	const a = roundMs(start);
+	const b = roundMs(end);
+	const loops = marks.loops.filter((loop) => !(Math.abs(loop.start - a) <= 0.001 && Math.abs(loop.end - b) <= 0.001));
+	if (loops.length === marks.loops.length) return marks;
+	return { slots: [...marks.slots], markers: [...marks.markers], ...carryLabels(marks), ...finishLoops(loops) };
 }
 
 /** A cue slot or marker picked out by position/time: what an edit or nudge acts on. */
@@ -256,7 +309,7 @@ export function nearestMarkerIndex(marks: TrackMarks, time: number): number | un
 
 /** True when the track has anything worth drawing. */
 export function hasMarks(marks: TrackMarks): boolean {
-	return marks.markers.length > 0 || marks.slots.some((s) => s !== null);
+	return marks.markers.length > 0 || marks.slots.some((s) => s !== null) || (marks.loops !== undefined && marks.loops.length > 0);
 }
 
 /** One stop on the jump-between-marks axis: a cue slot or a labelled marker. */
@@ -381,6 +434,8 @@ export interface MarkedTrackRow {
 	addedAt?: number;
 	updatedAt?: number;
 	tags: string[];
+	/** Saved loop regions, only present when the track has at least one. */
+	loops?: LoopRegion[];
 }
 
 const cleanMetaText = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
@@ -589,6 +644,7 @@ export function buildMarkedRows(tracks: Record<string, TrackMarks>, meta: Record
 		const artist = cleanMetaText(info?.artist);
 		const duration = typeof info?.duration === "number" && Number.isFinite(info.duration) && info.duration > 0 ? info.duration : 0;
 		const row: MarkedTrackRow = { id, title, artist, duration, chips, tags: normalizeTags(info?.tags) };
+		if (marks.loops !== undefined && marks.loops.length > 0) row.loops = marks.loops.map((loop) => ({ ...loop }));
 		if (typeof info?.addedAt === "number" && Number.isFinite(info.addedAt)) row.addedAt = info.addedAt;
 		if (typeof info?.updatedAt === "number" && Number.isFinite(info.updatedAt)) row.updatedAt = info.updatedAt;
 		if (typeof info?.bpm === "number" && Number.isFinite(info.bpm) && info.bpm > 0) row.bpm = info.bpm;
