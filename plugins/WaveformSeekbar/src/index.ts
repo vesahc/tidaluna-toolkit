@@ -406,23 +406,73 @@ function receiveShareLink(url: string) {
 	trace.msg.log(hadLocal ? `Opened shared track ${shared.id}; local marks kept` : `Opened shared track ${shared.id} with its marks`);
 }
 
-/** Clone one of TIDAL's own context menu items into a new entry labelled `label`, placed beside its copy actions when present. */
+/** Waveform glyph for the share menu item (same stroke-currentColor idea as our rail). */
+function waveformIconSvg(): SVGSVGElement {
+	const ns = "http://www.w3.org/2000/svg";
+	const svg = document.createElementNS(ns, "svg");
+	svg.setAttribute("viewBox", "0 0 24 24");
+	svg.setAttribute("width", "24");
+	svg.setAttribute("height", "24");
+	svg.setAttribute("aria-hidden", "true");
+	const path = document.createElementNS(ns, "path");
+	path.setAttribute("d", "M4 10v4M7.5 7v10M11 4v16M14.5 7v10M18 10v4");
+	path.setAttribute("fill", "none");
+	path.setAttribute("stroke", "currentColor");
+	path.setAttribute("stroke-width", "2");
+	path.setAttribute("stroke-linecap", "round");
+	svg.appendChild(path);
+	return svg;
+}
+
+/** Lift a TIDAL menu above our rail canvas (z-index 2147483000) so it is not drawn under the transparent rail and stays clickable. */
+function liftAboveRail(menu: Element) {
+	let node: Element | null = menu;
+	for (let depth = 0; node !== null && node !== document.body && depth < 6; depth++) {
+		if (node instanceof HTMLElement && getComputedStyle(node).position !== "static") {
+			node.style.zIndex = "2147483001";
+			return;
+		}
+		node = node.parentElement;
+	}
+}
+
+/**
+ * Clone TIDAL's own "Copy track link" item (same look and icon slot), relabel it, swap the icon
+ * for a waveform, and place it between "Copy track link" and "Copy embed code" so it sits above
+ * the footer seekbar.
+ */
 function addTrackShareMenuItem(contextMenu: Element, label: string, onClick: () => void) {
-	const template = contextMenu.querySelector('div[data-type="contextmenu-item"]');
-	if (template === null || template.parentElement === null) return;
+	const items = Array.from(contextMenu.querySelectorAll('div[data-type="contextmenu-item"]'));
+	const copyLink = items.find((el) => /copy track link/i.test(el.textContent ?? ""));
+	const copyEmbed = items.find((el) => /copy embed code/i.test(el.textContent ?? ""));
+	const template = copyLink ?? items[0];
+	if (template === undefined || template.parentElement === null) return;
 	const item = template.cloneNode(true) as HTMLElement;
 	const button = item.querySelector("button");
 	const text = item.querySelector("span");
 	if (button === null || text === null) return;
 	button.removeAttribute("data-test");
 	text.innerText = label;
-	button.addEventListener("click", (event) => {
+	const oldIcon = item.querySelector("svg");
+	if (oldIcon !== null) {
+		const icon = waveformIconSvg();
+		for (const attr of ["width", "height", "class"]) {
+			const value = oldIcon.getAttribute(attr);
+			if (value !== null) icon.setAttribute(attr, value);
+		}
+		oldIcon.replaceWith(icon);
+	} else {
+		button.insertBefore(waveformIconSvg(), text);
+	}
+	item.addEventListener("click", (event) => {
 		event.preventDefault();
+		event.stopPropagation();
 		onClick();
+		contextMenu.remove();
 	});
-	const anchor = Array.from(contextMenu.querySelectorAll('div[data-type="contextmenu-item"]')).find((el) => /copy (track link|embed code)/i.test(el.textContent ?? ""));
-	if (anchor !== undefined && anchor.parentElement !== null) anchor.parentElement.insertBefore(item, anchor.nextSibling);
-	else template.parentElement.appendChild(item);
+	if (copyEmbed !== undefined && copyEmbed.parentElement !== null) copyEmbed.parentElement.insertBefore(item, copyEmbed);
+	else template.parentElement.insertBefore(item, template.nextSibling);
+	liftAboveRail(contextMenu);
 }
 
 /** Add "Copy share link" to TIDAL's own track menu (the one with Copy track link / Copy embed code) for single tracks. */
