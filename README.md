@@ -75,12 +75,13 @@ and **hot cues** per track.
   from this machine, saved views keep their filters but lose pins to those tracks. Not
   undoable; the waveform cache entry is left for the LRU.
 - **Share a track**: TIDAL's own track menu (the one with `Copy track link` and
-  `Copy embed code`) gets a `Copy share link` item for that track, and right-click a row on the
-  Marked tracks page → `Copy share link` does the same. It copies a
-  `tidaLuna://waveform-seekbar/share?...` link that opens the track at its first cue or
-  marker with its hot cues, markers and labels, followed on the next line by a plain
-  `tidal.com/track/<id>` link for recipients without the plugin. Opening a share link in
-  TIDAL plays the track and keeps the shared marks when the track has none on this machine;
+  `Copy embed code`) gets a `Copy share link` item with a waveform icon, between those two, and
+  right-click a row on the Marked tracks page → `Copy share link` does the same. It copies one
+  HTTPS link (`https://vesahc.github.io/tidaluna-toolkit/share/?d=...`) so chats such as Signal
+  and Discord linkify it; the page in `docs/share/` (GitHub Pages, branch `main` folder `/docs`)
+  hands `tidaLuna://waveform-seekbar/share?...` to TIDAL and also offers a plain
+  `tidal.com/track/<id>` link for people without the plugin. Opening it in TIDAL plays the track
+  at its first cue or marker and keeps the shared marks when the track has none on this machine;
   existing local marks are left alone. `Copy cue text` copies the same cues and markers as
   plain chapter text for chats.
 - **TIDAL playlists** — tick rows to select tracks and use `Playlist from selection…`, click

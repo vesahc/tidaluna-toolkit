@@ -415,7 +415,7 @@ function waveformIconSvg(): SVGSVGElement {
 	svg.setAttribute("height", "24");
 	svg.setAttribute("aria-hidden", "true");
 	const path = document.createElementNS(ns, "path");
-	path.setAttribute("d", "M4 10v4M7.5 7v10M11 4v16M14.5 7v10M18 10v4");
+	path.setAttribute("d", "M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4");
 	path.setAttribute("fill", "none");
 	path.setAttribute("stroke", "currentColor");
 	path.setAttribute("stroke-width", "2");

@@ -12,6 +12,9 @@ import type { TrackMarks } from "./cues";
 export const SHARE_LINK_SCHEME = "tidaluna";
 export const SHARE_LINK_HOST = "waveform-seekbar";
 export const SHARE_LINK_PATH = "/share";
+/** HTTPS bounce page (GitHub Pages, published from `docs/share/`) so chat apps linkify the share link. */
+export const SHARE_PAGE_ORIGIN = "https://vesahc.github.io";
+export const SHARE_PAGE_PATH = "/tidaluna-toolkit/share/";
 export const SHARE_FORMAT_VERSION = 1;
 /** Longest link accepted, so a hostile or runaway payload cannot be parsed. */
 export const SHARE_LINK_MAX_LENGTH = 4096;
@@ -91,8 +94,9 @@ function fromBase64Url(value: string): string | undefined {
 }
 
 /**
- * Build the TidaLuna share link for one track's marks. Returns undefined for an invalid track id
- * or when the encoded link would exceed {@link SHARE_LINK_MAX_LENGTH}.
+ * Build the HTTPS share link for one track's marks: the bounce page in `docs/share/` turns it into
+ * `tidaLuna://waveform-seekbar/share?d=...` in the browser so chat apps (Signal, Discord) linkify it.
+ * Returns undefined for an invalid track id or when the encoded link would exceed {@link SHARE_LINK_MAX_LENGTH}.
  */
 export function encodeShareLink(id: string, marks: TrackMarks | undefined, at?: number): string | undefined {
 	if (!TRACK_ID.test(id)) return undefined;
@@ -119,23 +123,34 @@ export function encodeShareLink(id: string, marks: TrackMarks | undefined, at?: 
 		markers.push(item);
 	}
 	if (markers.length > 0) doc.markers = markers;
-	const link = `tidaLuna://${SHARE_LINK_HOST}${SHARE_LINK_PATH}?d=${toBase64Url(JSON.stringify(doc))}`;
+	const link = `${SHARE_PAGE_ORIGIN}${SHARE_PAGE_PATH}?d=${toBase64Url(JSON.stringify(doc))}`;
 	return link.length <= SHARE_LINK_MAX_LENGTH ? link : undefined;
 }
 
-/** Parse a TidaLuna share link back into a track id, optional start time and marks; undefined when it is not one. */
-export function decodeShareLink(url: string): SharedTrack | undefined {
-	if (typeof url !== "string" || url.length > SHARE_LINK_MAX_LENGTH) return undefined;
+/** TidaLuna deep link the bounce page redirects to. */
+export function deepShareLink(d: string): string {
+	return `tidaLuna://${SHARE_LINK_HOST}${SHARE_LINK_PATH}?d=${d}`;
+}
+
+/** The `d` payload of either link form, or undefined when the URL is not a share link. */
+function sharePayload(url: string): string | undefined {
 	let parsed: URL;
 	try {
 		parsed = new URL(url);
 	} catch {
 		return undefined;
 	}
-	if (parsed.protocol !== `${SHARE_LINK_SCHEME}:`) return undefined;
-	if (parsed.hostname.toLowerCase() !== SHARE_LINK_HOST || parsed.pathname !== SHARE_LINK_PATH) return undefined;
-	const data = parsed.searchParams.get("d");
-	if (data === null) return undefined;
+	const isDeepLink = parsed.protocol === `${SHARE_LINK_SCHEME}:` && parsed.hostname.toLowerCase() === SHARE_LINK_HOST && parsed.pathname === SHARE_LINK_PATH;
+	const isPage = parsed.protocol === "https:" && parsed.hostname === new URL(SHARE_PAGE_ORIGIN).hostname && parsed.pathname === SHARE_PAGE_PATH;
+	if (!isDeepLink && !isPage) return undefined;
+	return parsed.searchParams.get("d") ?? undefined;
+}
+
+/** Parse a share link (either the HTTPS bounce-page link or the direct tidaLuna:// deep link) back into a track id, optional start time and marks; undefined when it is not one. */
+export function decodeShareLink(url: string): SharedTrack | undefined {
+	if (typeof url !== "string" || url.length > SHARE_LINK_MAX_LENGTH) return undefined;
+	const data = sharePayload(url);
+	if (data === undefined) return undefined;
 	const text = fromBase64Url(data);
 	if (text === undefined) return undefined;
 	let raw: unknown;
@@ -183,9 +198,7 @@ export function decodeShareLink(url: string): SharedTrack | undefined {
 	return at !== undefined ? { id: doc.id, at, marks } : { id: doc.id, marks };
 }
 
-/** What `Copy share link` puts on the clipboard: the deep link, then the plain TIDAL link a recipient without the plugin can use. */
+/** What `Copy share link` puts on the clipboard: the HTTPS bounce-page link. */
 export function shareLinkText(id: string, marks: TrackMarks | undefined, at?: number): string | undefined {
-	const link = encodeShareLink(id, marks, at);
-	if (link === undefined) return undefined;
-	return `${link}\n${tidalTrackUrl(id)}`;
+	return encodeShareLink(id, marks, at);
 }

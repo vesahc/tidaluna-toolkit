@@ -1086,7 +1086,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 						type="button"
 						role="menuitem"
 						style={styles.menuItem}
-						title="Copy a TidaLuna link that opens the track at its first cue or marker with its marks, plus the plain TIDAL link"
+						title="Copy a Waveform Seekbar share link that opens the track at its first cue or marker with its marks"
 						onClick={() => {
 							const row = menu.row;
 							setMenu(undefined);

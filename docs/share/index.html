@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex" />
+		<title>Waveform Seekbar share link</title>
+		<style>
+			:root {
+				color-scheme: light dark;
+			}
+			body {
+				margin: 0;
+				min-height: 100vh;
+				display: grid;
+				place-items: center;
+				font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+				background: #101418;
+				color: #f2f4f6;
+			}
+			main {
+				width: min(440px, calc(100vw - 32px));
+				padding: 24px;
+				border: 1px solid rgba(255, 255, 255, 0.14);
+				border-radius: 12px;
+				background: #181c21;
+			}
+			h1 {
+				margin: 0 0 8px;
+				font-size: 18px;
+			}
+			p {
+				margin: 8px 0;
+				color: #c9d1d9;
+			}
+			a {
+				display: inline-block;
+				padding: 8px 12px;
+				border-radius: 8px;
+				border: 1px solid #31d8ff;
+				color: #31d8ff;
+				font-weight: 600;
+				text-decoration: none;
+			}
+			[hidden] {
+				display: none;
+			}
+		</style>
+	</head>
+	<body>
+		<main>
+			<h1>Waveform Seekbar share link</h1>
+			<p id="status">Opening TIDAL…</p>
+			<p><a id="deep" href="#">Open in TIDAL</a></p>
+			<p id="fallback" hidden><a id="plain" href="#">Open the track on tidal.com</a></p>
+		</main>
+		<script>
+			(() => {
+				const d = new URLSearchParams(location.search).get("d") ?? "";
+				const status = document.getElementById("status");
+				const deep = document.getElementById("deep");
+				const fallback = document.getElementById("fallback");
+				const plain = document.getElementById("plain");
+				if (!/^[A-Za-z0-9_-]+$/.test(d)) {
+					status.textContent = "This share link is incomplete or damaged.";
+					deep.hidden = true;
+					return;
+				}
+				const deepUrl = "tidaLuna://waveform-seekbar/share?d=" + d;
+				deep.href = deepUrl;
+				try {
+					const raw = JSON.parse(atob(d.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (d.length % 4)) % 4)));
+					if (raw && typeof raw.id === "string" && /^[A-Za-z0-9]+$/.test(raw.id)) {
+						plain.href = "https://tidal.com/track/" + encodeURIComponent(raw.id);
+						fallback.hidden = false;
+					}
+				} catch {}
+				status.textContent = "Opening TIDAL… If nothing happens, use the button below.";
+				// Give the page a moment to paint, then hand the link to the OS
+				setTimeout(() => {
+					location.href = deepUrl;
+				}, 250);
+			})();
+		</script>
+	</body>
+</html>

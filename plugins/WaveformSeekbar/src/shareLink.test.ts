@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { emptyMarks, setSlot, setSlotLabel, addMarker } from "./cues.ts";
-import { decodeShareLink, earliestMarkTime, encodeShareLink, shareLinkText, tidalTrackUrl, SHARE_LINK_MAX_LENGTH } from "./shareLink.ts";
+import { decodeShareLink, deepShareLink, earliestMarkTime, encodeShareLink, shareLinkText, tidalTrackUrl, SHARE_LINK_MAX_LENGTH, SHARE_PAGE_ORIGIN, SHARE_PAGE_PATH } from "./shareLink.ts";
+
+const payloadOf = (link: string) => new URL(link).searchParams.get("d")!;
 
 test("encodeShareLink and decodeShareLink round-trip a track's cues, labels and markers", () => {
 	let marks = setSlot(emptyMarks(), 1, 12.5);
@@ -12,7 +14,7 @@ test("encodeShareLink and decodeShareLink round-trip a track's cues, labels and 
 	marks = addMarker(marks, 5, "intro");
 	marks = addMarker(marks, 90.3333);
 	const link = encodeShareLink("1234567", marks, 12.5);
-	assert.ok(link !== undefined && link.startsWith("tidaLuna://waveform-seekbar/share?d="));
+	assert.ok(link !== undefined && link.startsWith(`${SHARE_PAGE_ORIGIN}${SHARE_PAGE_PATH}?d=`), "link is the HTTPS bounce-page form so chat apps linkify it");
 	const shared = decodeShareLink(link!);
 	assert.ok(shared !== undefined);
 	assert.equal(shared!.id, "1234567");
@@ -25,15 +27,21 @@ test("encodeShareLink and decodeShareLink round-trip a track's cues, labels and 
 	]);
 });
 
-test("decodeShareLink accepts the lowercased protocol and rejects other URLs", () => {
+test("decodeShareLink accepts the bounce page and the direct deep link, and rejects other URLs", () => {
 	let marks = addMarker(emptyMarks(), 7, "break");
 	const link = encodeShareLink("99", marks)!;
-	assert.ok(decodeShareLink(link.replace("tidaLuna://", "tidaluna://")) !== undefined);
+	const deep = deepShareLink(payloadOf(link));
+	assert.equal(deep, `tidaLuna://waveform-seekbar/share?d=${payloadOf(link)}`);
+	assert.ok(decodeShareLink(deep) !== undefined, "direct deep link (what the bounce page redirects to)");
+	assert.ok(decodeShareLink(deep.replace("tidaLuna://", "tidaluna://")) !== undefined, "lowercased protocol");
 	assert.equal(decodeShareLink("https://tidal.com/track/99"), undefined);
+	assert.equal(decodeShareLink("https://vesahc.github.io/tidaluna-toolkit/other/?d=abc"), undefined);
+	assert.equal(decodeShareLink("https://evil.example/tidaluna-toolkit/share/?d=abc"), undefined);
 	assert.equal(decodeShareLink("tidaLuna://waveform-seekbar/other?d=abc"), undefined);
 	assert.equal(decodeShareLink("tidaLuna://elsewhere/share?d=abc"), undefined);
 	assert.equal(decodeShareLink("tidaLuna://waveform-seekbar/share?d=***"), undefined);
 	assert.equal(decodeShareLink("tidaLuna://waveform-seekbar/share"), undefined);
+	assert.equal(decodeShareLink(`${SHARE_PAGE_ORIGIN}${SHARE_PAGE_PATH}`), undefined);
 	assert.equal(decodeShareLink("not a url"), undefined);
 	assert.equal(decodeShareLink(""), undefined);
 });
@@ -55,7 +63,7 @@ test("decodeShareLink rejects bad payloads and clamps oversized fields", () => {
 	assert.equal(decodeShareLink(`tidaLuna://waveform-seekbar/share?d=${"a".repeat(SHARE_LINK_MAX_LENGTH)}`), undefined, "oversized links are refused");
 });
 
-test("encodeShareLink and shareLinkText handle ids, empty marks and the plain TIDAL fallback", () => {
+test("encodeShareLink and shareLinkText handle ids, empty marks and the single-line clipboard text", () => {
 	assert.equal(encodeShareLink("", emptyMarks()), undefined);
 	assert.equal(encodeShareLink("12 34", emptyMarks()), undefined);
 	const bare = decodeShareLink(encodeShareLink("42", emptyMarks())!)!;
@@ -63,10 +71,9 @@ test("encodeShareLink and shareLinkText handle ids, empty marks and the plain TI
 	assert.equal(bare.at, undefined);
 	assert.equal(tidalTrackUrl("42"), "https://tidal.com/track/42");
 	const text = shareLinkText("42", addMarker(emptyMarks(), 3, "intro"), 3)!;
-	const lines = text.split("\n");
-	assert.equal(lines.length, 2);
-	assert.equal(lines[1], "https://tidal.com/track/42");
-	assert.equal(decodeShareLink(lines[0]!)!.marks.markers[0]!.label, "intro");
+	assert.equal(text.split("\n").length, 1, "one line: the share link only, no plain TIDAL link");
+	assert.ok(text.startsWith(`${SHARE_PAGE_ORIGIN}${SHARE_PAGE_PATH}?d=`));
+	assert.equal(decodeShareLink(text)!.marks.markers[0]!.label, "intro");
 });
 
 test("earliestMarkTime picks the earliest hot cue or marker", () => {
