@@ -60,6 +60,18 @@ export interface MarkedTracksProps {
 	) => Promise<{ processed: number; failed: number; cancelled: boolean }>;
 }
 
+/** Fetch the TIDAL cover id for a track missing from cached metadata (used when building a share link). */
+function ensureCover(id: string) {
+	if (metaStore.tracks[id]?.cover !== undefined) return;
+	void MediaItem.fromId(id)
+		.then((item) => {
+			const tidal = item?.tidalItem as unknown as { album?: { cover?: string | null } } | undefined;
+			const cover = typeof tidal?.album?.cover === "string" ? tidal.album.cover.trim() : "";
+			if (/^[0-9a-fA-F-]{36}$/.test(cover)) metaStore.tracks[id] = { ...(metaStore.tracks[id] ?? {}), cover };
+		})
+		.catch(() => {});
+}
+
 /** Which tracks a "Regenerate waveforms…" run covers: missing marked, all marked, or all cached. */
 type PeakRegenScope = "missing" | "marked" | "cached";
 
@@ -1037,6 +1049,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 							onSetCueLabel={onSetCueLabel}
 							onContextMenu={(event) => {
 								event.preventDefault();
+								ensureCover(row.id);
 								setMenu({ x: event.clientX, y: event.clientY, row });
 							}}
 						/>

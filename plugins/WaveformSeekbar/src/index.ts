@@ -485,6 +485,16 @@ function initTrackShareMenu(unloads: Set<LunaUnload>) {
 		if (entries?.length !== 1) return;
 		const id = String(entries[0]?.item?.id ?? "");
 		if (!/^[A-Za-z0-9]+$/.test(id)) return;
+		const prefetched = id === trackId && currentItem !== undefined ? { ...metaStore.tracks[id], ...currentMeta() } : metaStore.tracks[id];
+		if (prefetched?.cover === undefined) {
+			void MediaItem.fromId(id)
+				.then((item) => {
+					const tidal = item?.tidalItem as unknown as { album?: { cover?: string | null } } | undefined;
+					const cover = typeof tidal?.album?.cover === "string" ? tidal.album.cover.trim() : "";
+					if (/^[0-9a-fA-F-]{36}$/.test(cover)) metaStore.tracks[id] = { ...(metaStore.tracks[id] ?? {}), cover };
+				})
+				.catch(() => {});
+		}
 		addTrackShareMenuItem(contextMenu, "Copy share link", () => {
 			const marks = marksStore.tracks[id];
 			const meta = id === trackId && currentItem !== undefined ? { ...metaStore.tracks[id], ...currentMeta() } : metaStore.tracks[id];
