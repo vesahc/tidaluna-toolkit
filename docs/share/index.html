@@ -124,7 +124,7 @@
 			<ul id="marks" hidden></ul>
 			<p id="status">Opening TIDAL…</p>
 			<a id="deep" href="#">Open in TIDAL app</a>
-			<p id="fallback" hidden><a id="plain" href="#">Open the track on tidal.com</a> <a id="other" href="#" hidden>Other music services</a></p>
+			<p id="fallback" hidden><a id="plain" href="#">Open the track on tidal.com</a></p>
 		</main>
 		<script>
 			(() => {
@@ -133,7 +133,6 @@
 				const deep = document.getElementById("deep");
 				const fallback = document.getElementById("fallback");
 				const plain = document.getElementById("plain");
-				const other = document.getElementById("other");
 				const titleEl = document.getElementById("title");
 				const artistEl = document.getElementById("artist");
 				const coverEl = document.getElementById("cover");
@@ -152,8 +151,6 @@
 				if (raw && typeof raw === "object") {
 					if (typeof raw.id === "string" && /^[A-Za-z0-9]+$/.test(raw.id)) {
 						plain.href = "https://tidal.com/track/" + encodeURIComponent(raw.id);
-						other.href = "https://song.link/tidal/track/" + encodeURIComponent(raw.id);
-						other.hidden = false;
 						fallback.hidden = false;
 						titleEl.textContent = "Track " + raw.id;
 					}

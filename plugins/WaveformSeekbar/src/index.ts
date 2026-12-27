@@ -451,10 +451,16 @@ function addTrackShareMenuItem(contextMenu: Element, label: string, onClick: () 
 	if (template === undefined || template.parentElement === null) return;
 	const item = template.cloneNode(true) as HTMLElement;
 	const button = item.querySelector("button");
-	const text = item.querySelector("span");
-	if (button === null || text === null) return;
+	// The label is the leaf span holding the item's text; the icon sits in its own span
+	const oldText = (template.textContent ?? "").trim();
+	const spans = Array.from(item.querySelectorAll("span"));
+	const text =
+		spans.find((s) => s.children.length === 0 && (s.textContent ?? "").trim() === oldText) ??
+		spans.filter((s) => (s.textContent ?? "").trim() === oldText).pop() ??
+		spans.filter((s) => s.children.length === 0 && (s.textContent ?? "").trim() !== "").pop();
+	if (button === null || text === undefined) return;
 	button.removeAttribute("data-test");
-	text.innerText = label;
+	text.textContent = label;
 	const oldIcon = item.querySelector("svg");
 	if (oldIcon !== null) {
 		const icon = waveformIconSvg();
@@ -463,8 +469,8 @@ function addTrackShareMenuItem(contextMenu: Element, label: string, onClick: () 
 			if (value !== null) icon.setAttribute(attr, value);
 		}
 		oldIcon.replaceWith(icon);
-	} else {
-		button.insertBefore(waveformIconSvg(), text);
+	} else if (text.parentElement !== null) {
+		text.parentElement.insertBefore(waveformIconSvg(), text);
 	}
 	item.addEventListener("click", (event) => {
 		event.preventDefault();
