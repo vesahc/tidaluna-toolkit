@@ -16,13 +16,12 @@ synced to your TIDAL playlists. Built as a TidaLuna plugin for the TIDAL desktop
 - **Markers and labels**: press `M` to drop a marker at the moment that matters, give it a
   name like `intro`, `drop` or `break`, drag it to the exact spot, and step through every
   cue and marker with `Alt`+arrows.
-- **Share a track at the exact moment**: right from TIDAL's own track menu (next to
-  `Copy link` and `Copy embed code`) or from the Marked tracks page, copy one link. It is
-  chat-friendly, so Signal and Discord turn it into a real link; it opens a page showing the
-  track's artwork, title and artist and every cue and marker in the link, each one clickable;
-  and opening it takes you **straight into the TIDAL app on macOS at that exact marker**, with
-  the shared cues, markers and labels loaded. No export file, no "track link opens the web
-  player" compromise.
+- **Share a track at a cue or marker**: right from TIDAL's own track menu (next to
+  `Copy link` and `Copy embed code`) or from the Marked tracks page, copy a link that
+  carries the track's cues, markers and labels. It is chat-friendly and opens a small page
+  with the artwork, title, artist and each mark clickable; on macOS it hands off to the
+  TIDAL app at that marker, with the shared marks loaded. Existing local marks are left
+  alone.
 - **The Marked tracks crate**: every track you have marked, with key (Camelot and musical),
   BPM, genre, dates, tags and its cue/marker chips. Click a chip to jump straight to that
   mark. Sort it, search it, colour-coded by key and tempo.
