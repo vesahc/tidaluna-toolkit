@@ -156,9 +156,10 @@ export function encodeShareLink(id: string, marks: TrackMarks | undefined, at?: 
 	return link.length <= SHARE_LINK_MAX_LENGTH ? link : undefined;
 }
 
-/** TidaLuna deep link the bounce page redirects to. */
-export function deepShareLink(d: string): string {
-	return `tidaLuna://${SHARE_LINK_HOST}${SHARE_LINK_PATH}?d=${d}`;
+/** TidaLuna deep link the bounce page redirects to; `at` starts at one specific mark. */
+export function deepShareLink(d: string, at?: number): string {
+	const start = cleanTime(at);
+	return `tidaLuna://${SHARE_LINK_HOST}${SHARE_LINK_PATH}?d=${d}${start !== undefined ? `&at=${start}` : ""}`;
 }
 
 /** The `d` payload of either link form, or undefined when the URL is not a share link. */
@@ -223,7 +224,15 @@ export function decodeShareLink(url: string): SharedTrack | undefined {
 	markers.sort((a, b) => a.time - b.time);
 	const marks: TrackMarks = { slots, markers };
 	if (anyLabel) marks.slotLabels = labels;
-	const at = cleanTime(doc.at);
+	// A top-level `at` query param points at one specific mark (clickable mark rows on the share page)
+	let overrideAt: number | undefined;
+	try {
+		const param = new URL(url).searchParams.get("at");
+		if (param !== null && param.trim() !== "") overrideAt = cleanTime(Number(param));
+	} catch {
+		overrideAt = undefined;
+	}
+	const at = overrideAt ?? cleanTime(doc.at);
 	const info = cleanInfo({ title: doc.n, artist: doc.a, cover: doc.c });
 	const shared: SharedTrack = { id: doc.id, marks };
 	if (at !== undefined) shared.at = at;

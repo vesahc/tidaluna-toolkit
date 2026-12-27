@@ -69,17 +69,35 @@
 				border-top: 1px solid rgba(255, 255, 255, 0.1);
 			}
 			#marks li {
+				padding: 0;
+				border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+			}
+			#marks a {
 				display: flex;
 				gap: 10px;
+				width: 100%;
 				padding: 6px 2px;
-				border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+				border: none;
+				border-radius: 0;
 				font-size: 13px;
+				font-weight: 400;
 				color: #e6edf3;
+				text-decoration: none;
+				box-sizing: border-box;
+			}
+			#marks a:hover {
+				background: rgba(49, 216, 255, 0.1);
 			}
 			#marks .badge {
 				min-width: 34px;
 				color: #31d8ff;
 				font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+			}
+			#fallback {
+				display: flex;
+				gap: 8px;
+				flex-wrap: wrap;
+				align-items: center;
 			}
 			a {
 				display: inline-block;
@@ -105,8 +123,8 @@
 			</div>
 			<ul id="marks" hidden></ul>
 			<p id="status">Opening TIDAL…</p>
-			<a id="deep" href="#">Open in TIDAL</a>
-			<p id="fallback" hidden><a id="plain" href="#">Open the track on tidal.com</a></p>
+			<a id="deep" href="#">Open in TIDAL app</a>
+			<p id="fallback" hidden><a id="plain" href="#">Open the track on tidal.com</a> <a id="other" href="#" hidden>Other music services</a></p>
 		</main>
 		<script>
 			(() => {
@@ -115,6 +133,7 @@
 				const deep = document.getElementById("deep");
 				const fallback = document.getElementById("fallback");
 				const plain = document.getElementById("plain");
+				const other = document.getElementById("other");
 				const titleEl = document.getElementById("title");
 				const artistEl = document.getElementById("artist");
 				const coverEl = document.getElementById("cover");
@@ -133,6 +152,8 @@
 				if (raw && typeof raw === "object") {
 					if (typeof raw.id === "string" && /^[A-Za-z0-9]+$/.test(raw.id)) {
 						plain.href = "https://tidal.com/track/" + encodeURIComponent(raw.id);
+						other.href = "https://song.link/tidal/track/" + encodeURIComponent(raw.id);
+						other.hidden = false;
 						fallback.hidden = false;
 						titleEl.textContent = "Track " + raw.id;
 					}
@@ -152,18 +173,22 @@
 					const addMark = (badge, t, label) => {
 						if (typeof t !== "number" || !Number.isFinite(t) || t < 0) return;
 						const li = document.createElement("li");
+						const link = document.createElement("a");
+						link.href = deepUrl + "&at=" + encodeURIComponent(String(t));
+						link.title = "Open in TIDAL app at " + fmt(t);
 						const b = document.createElement("span");
 						b.className = "badge";
 						b.textContent = badge;
 						const time = document.createElement("span");
 						time.textContent = fmt(t);
-						li.appendChild(b);
-						li.appendChild(time);
+						link.appendChild(b);
+						link.appendChild(time);
 						if (typeof label === "string" && label.trim() !== "") {
 							const l = document.createElement("span");
 							l.textContent = label.trim();
-							li.appendChild(l);
+							link.appendChild(l);
 						}
+						li.appendChild(link);
 						marksEl.appendChild(li);
 					};
 					if (raw.cues && typeof raw.cues === "object") {

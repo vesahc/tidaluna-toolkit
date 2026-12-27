@@ -88,6 +88,17 @@ test("share links carry optional title, artist and cover details for the page ca
 	assert.equal(bad.info!.cover, undefined, "bad cover ids drop");
 });
 
+test("a top-level at param points the share link at one specific mark", () => {
+	const marks = addMarker(addMarker(emptyMarks(), 5, "intro"), 30, "drop");
+	const link = encodeShareLink("77", marks, 5)!;
+	const deep = deepShareLink(payloadOf(link), 30);
+	assert.ok(deep.endsWith("&at=30"));
+	assert.equal(decodeShareLink(deep)!.at, 30);
+	assert.equal(decodeShareLink(link)!.at, 5, "no at param keeps the payload start");
+	assert.equal(decodeShareLink(`${link}&at=nope`)!.at, 5, "invalid at keeps the payload start");
+	assert.equal(decodeShareLink(`${link}&at=-3`)!.at, 5, "negative at keeps the payload start");
+});
+
 test("earliestMarkTime picks the earliest hot cue or marker", () => {
 	assert.equal(earliestMarkTime(undefined), undefined);
 	assert.equal(earliestMarkTime(emptyMarks()), undefined);

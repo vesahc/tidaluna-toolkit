@@ -445,8 +445,8 @@ function liftAboveRail(menu: Element) {
  */
 function addTrackShareMenuItem(contextMenu: Element, label: string, onClick: () => void) {
 	const items = Array.from(contextMenu.querySelectorAll('div[data-type="contextmenu-item"]'));
-	const copyLink = items.find((el) => /copy track link/i.test(el.textContent ?? ""));
-	const copyEmbed = items.find((el) => /copy embed code/i.test(el.textContent ?? ""));
+	const copyLink = items.find((el) => /^copy(\s+track)?\s+link$/i.test((el.textContent ?? "").trim()));
+	const copyEmbed = items.find((el) => /^copy\s+embed\s+code$/i.test((el.textContent ?? "").trim()));
 	const template = copyLink ?? items[0];
 	if (template === undefined || template.parentElement === null) return;
 	const item = template.cloneNode(true) as HTMLElement;
