@@ -40,6 +40,7 @@ import { PEAK_BUCKETS, packPeaks, shapeColumns, unpackPeaks } from "./peaks";
 import { MAX_EXTRAPOLATION_MS, positionAt } from "./playbackPosition";
 import { dropCachedPeaks, peaksStore, storePackedPeaks } from "./peaksStore";
 import { settings } from "./settingsStore";
+import { decodeShareLink } from "./shareLink";
 import { fetchTrackBytes } from "./stream.native";
 import { onSettingsChanged } from "./runtime";
 import { followViewport, FULL_VIEWPORT, isZoomed, markerAtTrackFrac, panViewport, trackFrac, viewFrac, visibleBuckets, zoomViewport, type Viewport } from "./viewport";
@@ -384,6 +385,24 @@ function playMarkedTrack(id: string, time?: number) {
 			if (pendingJump?.id === id) pendingJump = undefined;
 			trace.err.withContext("playMarkedTrack")(err);
 		});
+}
+
+/** Open a shared track link: play the track at the shared point and keep its marks when the track has none locally. */
+function receiveShareLink(url: string) {
+	const shared = decodeShareLink(url);
+	if (shared === undefined) return;
+	const hadLocal = hasMarks(marksFor(shared.id));
+	playMarkedTrack(shared.id, shared.at);
+	if (!hadLocal) {
+		const now = Date.now();
+		const prev = metaStore.tracks[shared.id] ?? {};
+		marksStore.tracks[shared.id] = shared.marks;
+		metaStore.tracks[shared.id] = { ...prev, addedAt: prev.addedAt ?? now, updatedAt: now };
+		notifyMarksChanged();
+		scheduleLinkedSync(600, [shared.id]);
+		requestDraw();
+	}
+	trace.msg.log(hadLocal ? `Opened shared track ${shared.id}; local marks kept` : `Opened shared track ${shared.id} with its marks`);
 }
 
 // After jumping to a mark, the player can report a position a moment behind it (seek latency),
@@ -1777,6 +1796,9 @@ unloads.add(() => {
 });
 
 MediaItem.onMediaTransition(unloads, (item) => setTrack(item));
+ipcRenderer.onOpenUrl(unloads, (url) => {
+	if (typeof url === "string") receiveShareLink(url);
+});
 
 const initial = await MediaItem.fromPlaybackContext().catch((err) => {
 	trace.err.withContext("fromPlaybackContext")(err);

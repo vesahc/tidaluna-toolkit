@@ -21,7 +21,7 @@ import {
 } from "./cues";
 import { applyBackup, backupFileName, buildBackup, exportBackupJson, parseBackup } from "./backupSet";
 import { ExportDialog } from "./ExportDialog";
-import { mergeCueSet, parseExportSet, rowsForExport } from "./exportSet";
+import { buildExportSet, exportChapters, mergeCueSet, parseExportSet, rowsForExport } from "./exportSet";
 import { fetchTrackGenresV2 } from "./genres";
 import { LinkedPlaylistDialog } from "./LinkedPlaylistDialog";
 import { getLinks, getLinkedStatus, linkedMembership, scheduleLinkedSync, scopeIdsFor, subscribeLinkedPlaylists, unlinkPlaylist } from "./linkedPlaylists";
@@ -33,6 +33,7 @@ import { findLink, normalizeLinks } from "./playlistLinks";
 import { settings } from "./settingsStore";
 import { notifySettingsChanged } from "./runtime";
 import { PlaylistDialog } from "./PlaylistDialog";
+import { shareLinkText } from "./shareLink";
 import { addView, isPinned, newViewId, normalizeViews, pinTrack, removeView, viewName, type SavedView } from "./views";
 
 export interface MarkedTracksProps {
@@ -60,6 +61,32 @@ export interface MarkedTracksProps {
 
 /** Which tracks a "Regenerate waveforms…" run covers: missing marked, all marked, or all cached. */
 type PeakRegenScope = "missing" | "marked" | "cached";
+
+/** Copy text to the clipboard, falling back to a hidden textarea when the async clipboard is unavailable. */
+async function copyText(text: string): Promise<boolean> {
+	try {
+		if (navigator.clipboard !== undefined && typeof navigator.clipboard.writeText === "function") {
+			await navigator.clipboard.writeText(text);
+			return true;
+		}
+	} catch {
+		// permission or focus refused; try the selection fallback
+	}
+	const area = document.createElement("textarea");
+	area.value = text;
+	area.style.position = "fixed";
+	area.style.opacity = "0";
+	document.body.appendChild(area);
+	area.select();
+	let ok = false;
+	try {
+		ok = document.execCommand("copy");
+	} catch {
+		ok = false;
+	}
+	area.remove();
+	return ok;
+}
 
 const mono = "JetBrains Mono, ui-monospace, monospace";
 const border = "rgba(128, 128, 128, 0.25)";
@@ -1043,7 +1070,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 			)}
 			{menu !== undefined && (
 				<div
-					style={{ ...styles.menu, left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 170) }}
+					style={{ ...styles.menu, left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 220) }}
 					role="menu"
 					onPointerDown={(event) => event.stopPropagation()}
 				>
@@ -1079,6 +1106,44 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 						}}
 					>
 						Export cue set…
+					</button>
+					<button
+						type="button"
+						role="menuitem"
+						style={styles.menuItem}
+						title="Copy a TidaLuna link that opens the track at its first cue or marker with its marks, plus the plain TIDAL link"
+						onClick={() => {
+							const row = menu.row;
+							setMenu(undefined);
+							const text = shareLinkText(row.id, marksStore.tracks[row.id], row.chips[0]?.time);
+							if (text === undefined) {
+								setNotice("Could not build a share link for this track.");
+								return;
+							}
+							void copyText(text).then((ok) => {
+								if (!ok) console.log(`[WaveformSeekbar] share link: ${text}`);
+								setNotice(ok ? "Copied share link." : "Could not copy; the link was written to the console.");
+							});
+						}}
+					>
+						Copy share link
+					</button>
+					<button
+						type="button"
+						role="menuitem"
+						style={styles.menuItem}
+						title="Copy this track's cues and markers as plain chapter text"
+						onClick={() => {
+							const row = menu.row;
+							setMenu(undefined);
+							const text = exportChapters(buildExportSet([row]));
+							void copyText(text).then((ok) => {
+								if (!ok) console.log(`[WaveformSeekbar] cue text:\n${text}`);
+								setNotice(ok ? "Copied cue text." : "Could not copy; the cue text was written to the console.");
+							});
+						}}
+					>
+						Copy cue text
 					</button>
 					{menu.row.camelot !== undefined && (
 						<button

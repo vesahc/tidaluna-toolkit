@@ -74,6 +74,13 @@ and **hot cues** per track.
   confirmation dialog: their hot cues, markers, labels, tags and cached metadata are deleted
   from this machine, saved views keep their filters but lose pins to those tracks. Not
   undoable; the waveform cache entry is left for the LRU.
+- **Share a track**: right-click a row → `Copy share link` copies a
+  `tidaLuna://waveform-seekbar/share?...` link that opens the track at its first cue or
+  marker with its hot cues, markers and labels, followed on the next line by a plain
+  `tidal.com/track/<id>` link for recipients without the plugin. Opening a share link in
+  TIDAL plays the track and keeps the shared marks when the track has none on this machine;
+  existing local marks are left alone. `Copy cue text` copies the same cues and markers as
+  plain chapter text for chats.
 - **TIDAL playlists** — tick rows to select tracks and use `Playlist from selection…`, click
   `Playlist from view…` to take every track currently shown, or right-click a row →
   `Add to playlist…`. The dialog creates a new unlisted playlist with those tracks in list
