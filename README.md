@@ -56,7 +56,7 @@ and **hot cues** per track.
   moves to its new hot cue; markers that
   don't fit stay markers; undoable with `Cmd`/`Ctrl`+`Z`). Sort by title, artist, recently edited, date added, date published, BPM, key,
   duration or most marks, with an arrow button to flip ascending/descending. Filter with free text or tokens (`tag:drums` prefix as you type, `label:drop` on cue or marker labels, `artist:name`, `title:text`, `id:`, `genre:funk`,
-  `key:8A`, `key:7A-9A` Camelot range, `compat:8A` harmonic neighbours, `bpm:85-110` or `bpm:>=100`, `duration:120-300` or `duration:>3:00`, `has:cues|markers|tags|label|key|bpm|genre|published`, `added:2026-12`, `updated:>=2026-01`, `published:2019..2024`); typing a field token shows as-you-type value suggestions from the marked tracks (`tag:ba` → `tag:bass`).
+  `key:8A`, `key:7A-9A` Camelot range, `compat:8A` harmonic neighbours, `bpm:85-110` or `bpm:>=100`, `duration:120-300` or `duration:>3:00`, `has:cues|markers|tags|label|unlabeled|key|bpm|genre|published`, `added:2026-12`, `updated:>=2026-01`, `published:2019..2024`; prefix any token with `-` (or `!`) to negate it, e.g. `-has:label` for marked tracks with no label yet); typing a field token shows as-you-type value suggestions from the marked tracks (`tag:ba` → `tag:bass`).
   Right-click a row to play it, find compatible keys, pin it to a view, or clear its hot
   cues, markers or both (undoable with `Cmd`/`Ctrl`+`Z`). Key is colour-coded per Camelot wheel position (B brighter than A) and
   BPM runs blue → green → orange as tempo rises. Add comma-separated manual tags per track
