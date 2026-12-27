@@ -1,5 +1,5 @@
 import { Tracer, type LunaUnload } from "@luna/core";
-import { getPlaybackInfo, ipcRenderer, MediaItem, PlayState, Shortcut } from "@luna/lib";
+import { ContextMenu, getPlaybackInfo, ipcRenderer, MediaItem, PlayState, Shortcut } from "@luna/lib";
 import React from "react";
 
 import {
@@ -29,6 +29,7 @@ import {
 	type TrackMeta,
 } from "./cues";
 import { peaksFromAudio } from "./decode";
+import { copyText } from "./clipboard";
 import { fetchTrackGenresV2 } from "./genres";
 import { resolveDigitChord } from "./keys";
 import { alignLift, effectiveTimePlacement, extendLeftEdge, MAX_FOOTER_GROWTH, STACK_MIDDLE_MARGIN, stackTopOffset, stackedFooterHeight } from "./layout";
@@ -40,6 +41,7 @@ import { PEAK_BUCKETS, packPeaks, shapeColumns, unpackPeaks } from "./peaks";
 import { MAX_EXTRAPOLATION_MS, positionAt } from "./playbackPosition";
 import { dropCachedPeaks, peaksStore, storePackedPeaks } from "./peaksStore";
 import { settings } from "./settingsStore";
+import { decodeShareLink, earliestMarkTime, shareLinkText } from "./shareLink";
 import { fetchTrackBytes } from "./stream.native";
 import { onSettingsChanged } from "./runtime";
 import { followViewport, FULL_VIEWPORT, isZoomed, markerAtTrackFrac, panViewport, trackFrac, viewFrac, visibleBuckets, zoomViewport, type Viewport } from "./viewport";
@@ -159,7 +161,7 @@ interface TidalMetaFields {
 	bpm?: number | null;
 	releaseDate?: string | null;
 	streamStartDate?: string | null;
-	album?: { genre?: string | null } | null;
+	album?: { genre?: string | null; cover?: string | null } | null;
 }
 
 /** Title/artist/duration plus key, BPM, genre and release date; empty fields are omitted. */
@@ -184,6 +186,8 @@ function metaFromMediaItem(item: MediaItem): TrackMeta {
 	if (genre !== "") meta.genre = genre;
 	const published = (typeof tidal?.releaseDate === "string" && tidal.releaseDate !== "" ? tidal.releaseDate : typeof tidal?.streamStartDate === "string" ? tidal.streamStartDate : "").slice(0, 10);
 	if (/^\d{4}-\d{2}-\d{2}$/.test(published)) meta.publishedAt = published;
+	const cover = typeof tidal?.album?.cover === "string" ? tidal.album.cover.trim() : "";
+	if (/^[0-9a-fA-F-]{36}$/.test(cover)) meta.cover = cover;
 	return meta;
 }
 
@@ -384,6 +388,134 @@ function playMarkedTrack(id: string, time?: number) {
 			if (pendingJump?.id === id) pendingJump = undefined;
 			trace.err.withContext("playMarkedTrack")(err);
 		});
+}
+
+/** Open a shared track link: play the track at the shared point and keep its marks when the track has none locally. */
+function receiveShareLink(url: string) {
+	const shared = decodeShareLink(url);
+	if (shared === undefined) return;
+	const hadLocal = hasMarks(marksFor(shared.id));
+	playMarkedTrack(shared.id, shared.at);
+	if (!hadLocal) {
+		const now = Date.now();
+		const prev = metaStore.tracks[shared.id] ?? {};
+		marksStore.tracks[shared.id] = shared.marks;
+		metaStore.tracks[shared.id] = { ...prev, addedAt: prev.addedAt ?? now, updatedAt: now };
+		notifyMarksChanged();
+		scheduleLinkedSync(600, [shared.id]);
+		requestDraw();
+	}
+	trace.msg.log(hadLocal ? `Opened shared track ${shared.id}; local marks kept` : `Opened shared track ${shared.id} with its marks`);
+}
+
+/** Waveform glyph for the share menu item (same stroke-currentColor idea as our rail). */
+function waveformIconSvg(): SVGSVGElement {
+	const ns = "http://www.w3.org/2000/svg";
+	const svg = document.createElementNS(ns, "svg");
+	svg.setAttribute("viewBox", "0 0 24 24");
+	svg.setAttribute("width", "24");
+	svg.setAttribute("height", "24");
+	svg.setAttribute("aria-hidden", "true");
+	const path = document.createElementNS(ns, "path");
+	path.setAttribute("d", "M3 10v4M7 7v10M12 4v16M17 7v10M21 10v4");
+	path.setAttribute("fill", "none");
+	path.setAttribute("stroke", "currentColor");
+	path.setAttribute("stroke-width", "2");
+	path.setAttribute("stroke-linecap", "round");
+	svg.appendChild(path);
+	return svg;
+}
+
+/** Lift a TIDAL menu above our rail canvas (z-index 2147483000) so it is not drawn under the transparent rail and stays clickable. */
+function liftAboveRail(menu: Element) {
+	let node: Element | null = menu;
+	for (let depth = 0; node !== null && node !== document.body && depth < 6; depth++) {
+		if (node instanceof HTMLElement && getComputedStyle(node).position !== "static") {
+			node.style.zIndex = "2147483001";
+			return;
+		}
+		node = node.parentElement;
+	}
+}
+
+/**
+ * Clone TIDAL's own "Copy track link" item (same look and icon slot), relabel it, swap the icon
+ * for a waveform, and place it between "Copy track link" and "Copy embed code" so it sits above
+ * the footer seekbar.
+ */
+function addTrackShareMenuItem(contextMenu: Element, label: string, onClick: () => void) {
+	const items = Array.from(contextMenu.querySelectorAll('div[data-type="contextmenu-item"]'));
+	const copyLink = items.find((el) => /^copy(\s+track)?\s+link$/i.test((el.textContent ?? "").trim()));
+	const copyEmbed = items.find((el) => /^copy\s+embed\s+code$/i.test((el.textContent ?? "").trim()));
+	const template = copyLink ?? items[0];
+	if (template === undefined || template.parentElement === null) return;
+	const item = template.cloneNode(true) as HTMLElement;
+	const button = item.querySelector("button");
+	// The label is the leaf span holding the item's text; the icon sits in its own span
+	const oldText = (template.textContent ?? "").trim();
+	const spans = Array.from(item.querySelectorAll("span"));
+	const text =
+		spans.find((s) => s.children.length === 0 && (s.textContent ?? "").trim() === oldText) ??
+		spans.filter((s) => (s.textContent ?? "").trim() === oldText).pop() ??
+		spans.filter((s) => s.children.length === 0 && (s.textContent ?? "").trim() !== "").pop();
+	if (button === null || text === undefined) return;
+	button.removeAttribute("data-test");
+	text.textContent = label;
+	const oldIcon = item.querySelector("svg");
+	if (oldIcon !== null) {
+		const icon = waveformIconSvg();
+		for (const attr of ["width", "height", "class"]) {
+			const value = oldIcon.getAttribute(attr);
+			if (value !== null) icon.setAttribute(attr, value);
+		}
+		oldIcon.replaceWith(icon);
+	} else if (text.parentElement !== null) {
+		text.parentElement.insertBefore(waveformIconSvg(), text);
+	}
+	item.addEventListener("click", (event) => {
+		event.preventDefault();
+		event.stopPropagation();
+		onClick();
+		contextMenu.remove();
+	});
+	if (copyEmbed !== undefined && copyEmbed.parentElement !== null) copyEmbed.parentElement.insertBefore(item, copyEmbed);
+	else template.parentElement.insertBefore(item, template.nextSibling);
+	liftAboveRail(contextMenu);
+}
+
+/** Add "Copy share link" to TIDAL's own track menu (the one with Copy track link / Copy embed code) for single tracks. */
+function initTrackShareMenu(unloads: Set<LunaUnload>) {
+	if (typeof ContextMenu?.onMediaItem !== "function") return;
+	ContextMenu.onMediaItem(unloads, ({ mediaCollection, contextMenu }) => {
+		const entries = (mediaCollection as { tMediaItems?: { item?: { id?: string | number } }[] }).tMediaItems;
+		if (entries?.length !== 1) return;
+		const id = String(entries[0]?.item?.id ?? "");
+		if (!/^[A-Za-z0-9]+$/.test(id)) return;
+		const prefetched = id === trackId && currentItem !== undefined ? { ...metaStore.tracks[id], ...currentMeta() } : metaStore.tracks[id];
+		if (prefetched?.cover === undefined) {
+			void MediaItem.fromId(id)
+				.then((item) => {
+					const tidal = item?.tidalItem as unknown as { album?: { cover?: string | null } } | undefined;
+					const cover = typeof tidal?.album?.cover === "string" ? tidal.album.cover.trim() : "";
+					if (/^[0-9a-fA-F-]{36}$/.test(cover)) metaStore.tracks[id] = { ...(metaStore.tracks[id] ?? {}), cover };
+				})
+				.catch(() => {});
+		}
+		addTrackShareMenuItem(contextMenu, "Copy share link", () => {
+			const marks = marksStore.tracks[id];
+			const meta = id === trackId && currentItem !== undefined ? { ...metaStore.tracks[id], ...currentMeta() } : metaStore.tracks[id];
+			const text = shareLinkText(id, marks, earliestMarkTime(marks), { title: meta?.title, artist: meta?.artist, cover: meta?.cover });
+			if (text === undefined) {
+				trace.msg.log("Could not build a share link for this track");
+				return;
+			}
+			void copyText(text).then((ok) => {
+				if (ok) return;
+				console.log(`[WaveformSeekbar] share link: ${text}`);
+				trace.msg.log("Could not copy the share link; it was written to the console");
+			});
+		});
+	});
 }
 
 // After jumping to a mark, the player can report a position a moment behind it (seek latency),
@@ -1777,6 +1909,10 @@ unloads.add(() => {
 });
 
 MediaItem.onMediaTransition(unloads, (item) => setTrack(item));
+initTrackShareMenu(unloads);
+ipcRenderer.onOpenUrl(unloads, (url) => {
+	if (typeof url === "string") receiveShareLink(url);
+});
 
 const initial = await MediaItem.fromPlaybackContext().catch((err) => {
 	trace.err.withContext("fromPlaybackContext")(err);

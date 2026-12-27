@@ -346,6 +346,8 @@ export interface TrackMeta {
 	genre?: string;
 	/** Release date, YYYY-MM-DD. */
 	publishedAt?: string;
+	/** TIDAL album cover id (UUID), used for the share page card. */
+	cover?: string;
 	/** Epoch ms when the track first got a cue/marker (or was first seen with marks). */
 	addedAt?: number;
 	/** Epoch ms of the last mark edit. */

@@ -20,8 +20,9 @@ import {
 	type TrackMeta,
 } from "./cues";
 import { applyBackup, backupFileName, buildBackup, exportBackupJson, parseBackup } from "./backupSet";
+import { copyText } from "./clipboard";
 import { ExportDialog } from "./ExportDialog";
-import { mergeCueSet, parseExportSet, rowsForExport } from "./exportSet";
+import { buildExportSet, exportChapters, mergeCueSet, parseExportSet, rowsForExport } from "./exportSet";
 import { fetchTrackGenresV2 } from "./genres";
 import { LinkedPlaylistDialog } from "./LinkedPlaylistDialog";
 import { getLinks, getLinkedStatus, linkedMembership, scheduleLinkedSync, scopeIdsFor, subscribeLinkedPlaylists, unlinkPlaylist } from "./linkedPlaylists";
@@ -33,6 +34,7 @@ import { findLink, normalizeLinks } from "./playlistLinks";
 import { settings } from "./settingsStore";
 import { notifySettingsChanged } from "./runtime";
 import { PlaylistDialog } from "./PlaylistDialog";
+import { shareLinkText } from "./shareLink";
 import { addView, isPinned, newViewId, normalizeViews, pinTrack, removeView, viewName, type SavedView } from "./views";
 
 export interface MarkedTracksProps {
@@ -56,6 +58,18 @@ export interface MarkedTracksProps {
 		ids: string[],
 		options: { signal: AbortSignal; drop?: boolean; onProgress: (progress: { processed: number; total: number }) => void },
 	) => Promise<{ processed: number; failed: number; cancelled: boolean }>;
+}
+
+/** Fetch the TIDAL cover id for a track missing from cached metadata (used when building a share link). */
+function ensureCover(id: string) {
+	if (metaStore.tracks[id]?.cover !== undefined) return;
+	void MediaItem.fromId(id)
+		.then((item) => {
+			const tidal = item?.tidalItem as unknown as { album?: { cover?: string | null } } | undefined;
+			const cover = typeof tidal?.album?.cover === "string" ? tidal.album.cover.trim() : "";
+			if (/^[0-9a-fA-F-]{36}$/.test(cover)) metaStore.tracks[id] = { ...(metaStore.tracks[id] ?? {}), cover };
+		})
+		.catch(() => {});
 }
 
 /** Which tracks a "Regenerate waveforms…" run covers: missing marked, all marked, or all cached. */
@@ -1035,6 +1049,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 							onSetCueLabel={onSetCueLabel}
 							onContextMenu={(event) => {
 								event.preventDefault();
+								ensureCover(row.id);
 								setMenu({ x: event.clientX, y: event.clientY, row });
 							}}
 						/>
@@ -1043,7 +1058,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 			)}
 			{menu !== undefined && (
 				<div
-					style={{ ...styles.menu, left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 170) }}
+					style={{ ...styles.menu, left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 220) }}
 					role="menu"
 					onPointerDown={(event) => event.stopPropagation()}
 				>
@@ -1079,6 +1094,45 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 						}}
 					>
 						Export cue set…
+					</button>
+					<button
+						type="button"
+						role="menuitem"
+						style={styles.menuItem}
+						title="Copy a Waveform Seekbar share link that opens the track at its first cue or marker with its marks"
+						onClick={() => {
+							const row = menu.row;
+							setMenu(undefined);
+							const meta = metaStore.tracks[row.id];
+							const text = shareLinkText(row.id, marksStore.tracks[row.id], row.chips[0]?.time, { title: meta?.title, artist: meta?.artist, cover: meta?.cover });
+							if (text === undefined) {
+								setNotice("Could not build a share link for this track.");
+								return;
+							}
+							void copyText(text).then((ok) => {
+								if (!ok) console.log(`[WaveformSeekbar] share link: ${text}`);
+								setNotice(ok ? "Copied share link." : "Could not copy; the link was written to the console.");
+							});
+						}}
+					>
+						Copy share link
+					</button>
+					<button
+						type="button"
+						role="menuitem"
+						style={styles.menuItem}
+						title="Copy this track's cues and markers as plain chapter text"
+						onClick={() => {
+							const row = menu.row;
+							setMenu(undefined);
+							const text = exportChapters(buildExportSet([row]));
+							void copyText(text).then((ok) => {
+								if (!ok) console.log(`[WaveformSeekbar] cue text:\n${text}`);
+								setNotice(ok ? "Copied cue text." : "Could not copy; the cue text was written to the console.");
+							});
+						}}
+					>
+						Copy cue text
 					</button>
 					{menu.row.camelot !== undefined && (
 						<button
