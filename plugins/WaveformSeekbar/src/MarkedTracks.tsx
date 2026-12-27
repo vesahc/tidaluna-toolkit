@@ -20,6 +20,7 @@ import {
 	type TrackMeta,
 } from "./cues";
 import { applyBackup, backupFileName, buildBackup, exportBackupJson, parseBackup } from "./backupSet";
+import { copyText } from "./clipboard";
 import { ExportDialog } from "./ExportDialog";
 import { buildExportSet, exportChapters, mergeCueSet, parseExportSet, rowsForExport } from "./exportSet";
 import { fetchTrackGenresV2 } from "./genres";
@@ -61,32 +62,6 @@ export interface MarkedTracksProps {
 
 /** Which tracks a "Regenerate waveforms…" run covers: missing marked, all marked, or all cached. */
 type PeakRegenScope = "missing" | "marked" | "cached";
-
-/** Copy text to the clipboard, falling back to a hidden textarea when the async clipboard is unavailable. */
-async function copyText(text: string): Promise<boolean> {
-	try {
-		if (navigator.clipboard !== undefined && typeof navigator.clipboard.writeText === "function") {
-			await navigator.clipboard.writeText(text);
-			return true;
-		}
-	} catch {
-		// permission or focus refused; try the selection fallback
-	}
-	const area = document.createElement("textarea");
-	area.value = text;
-	area.style.position = "fixed";
-	area.style.opacity = "0";
-	document.body.appendChild(area);
-	area.select();
-	let ok = false;
-	try {
-		ok = document.execCommand("copy");
-	} catch {
-		ok = false;
-	}
-	area.remove();
-	return ok;
-}
 
 const mono = "JetBrains Mono, ui-monospace, monospace";
 const border = "rgba(128, 128, 128, 0.25)";

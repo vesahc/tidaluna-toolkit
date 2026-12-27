@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { emptyMarks, setSlot, setSlotLabel, addMarker } from "./cues.ts";
-import { decodeShareLink, encodeShareLink, shareLinkText, tidalTrackUrl, SHARE_LINK_MAX_LENGTH } from "./shareLink.ts";
+import { decodeShareLink, earliestMarkTime, encodeShareLink, shareLinkText, tidalTrackUrl, SHARE_LINK_MAX_LENGTH } from "./shareLink.ts";
 
 test("encodeShareLink and decodeShareLink round-trip a track's cues, labels and markers", () => {
 	let marks = setSlot(emptyMarks(), 1, 12.5);
@@ -67,4 +67,15 @@ test("encodeShareLink and shareLinkText handle ids, empty marks and the plain TI
 	assert.equal(lines.length, 2);
 	assert.equal(lines[1], "https://tidal.com/track/42");
 	assert.equal(decodeShareLink(lines[0]!)!.marks.markers[0]!.label, "intro");
+});
+
+test("earliestMarkTime picks the earliest hot cue or marker", () => {
+	assert.equal(earliestMarkTime(undefined), undefined);
+	assert.equal(earliestMarkTime(emptyMarks()), undefined);
+	let marks = setSlot(emptyMarks(), 3, 40);
+	marks = setSlot(marks, 1, 12.5);
+	marks = addMarker(marks, 5, "intro");
+	assert.equal(earliestMarkTime(marks), 5);
+	marks = addMarker(marks, 2, "intro");
+	assert.equal(earliestMarkTime(marks), 2);
 });

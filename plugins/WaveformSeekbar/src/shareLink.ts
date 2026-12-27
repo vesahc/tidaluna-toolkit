@@ -51,6 +51,21 @@ function cleanLabel(raw: unknown): string | undefined {
 	return clean === "" ? undefined : clean;
 }
 
+/** Earliest hot cue or marker time on a track, for the share link's start point when no time is given. */
+export function earliestMarkTime(marks: TrackMarks | undefined): number | undefined {
+	if (marks === undefined || marks === null) return undefined;
+	let earliest: number | undefined;
+	for (const slot of marks.slots ?? []) {
+		const time = cleanTime(slot);
+		if (time !== undefined && (earliest === undefined || time < earliest)) earliest = time;
+	}
+	for (const marker of marks.markers ?? []) {
+		const time = cleanTime(marker?.time);
+		if (time !== undefined && (earliest === undefined || time < earliest)) earliest = time;
+	}
+	return earliest;
+}
+
 /** Plain TIDAL link for the same track, for recipients without TIDAL + TidaLuna + this plugin. */
 export function tidalTrackUrl(id: string): string {
 	return `https://tidal.com/track/${encodeURIComponent(id)}`;

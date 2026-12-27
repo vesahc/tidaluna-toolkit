@@ -1,5 +1,5 @@
 import { Tracer, type LunaUnload } from "@luna/core";
-import { getPlaybackInfo, ipcRenderer, MediaItem, PlayState, Shortcut } from "@luna/lib";
+import { ContextMenu, getPlaybackInfo, ipcRenderer, MediaItem, PlayState, Shortcut } from "@luna/lib";
 import React from "react";
 
 import {
@@ -29,6 +29,7 @@ import {
 	type TrackMeta,
 } from "./cues";
 import { peaksFromAudio } from "./decode";
+import { copyText } from "./clipboard";
 import { fetchTrackGenresV2 } from "./genres";
 import { resolveDigitChord } from "./keys";
 import { alignLift, effectiveTimePlacement, extendLeftEdge, MAX_FOOTER_GROWTH, STACK_MIDDLE_MARGIN, stackTopOffset, stackedFooterHeight } from "./layout";
@@ -40,7 +41,7 @@ import { PEAK_BUCKETS, packPeaks, shapeColumns, unpackPeaks } from "./peaks";
 import { MAX_EXTRAPOLATION_MS, positionAt } from "./playbackPosition";
 import { dropCachedPeaks, peaksStore, storePackedPeaks } from "./peaksStore";
 import { settings } from "./settingsStore";
-import { decodeShareLink } from "./shareLink";
+import { decodeShareLink, earliestMarkTime, shareLinkText } from "./shareLink";
 import { fetchTrackBytes } from "./stream.native";
 import { onSettingsChanged } from "./runtime";
 import { followViewport, FULL_VIEWPORT, isZoomed, markerAtTrackFrac, panViewport, trackFrac, viewFrac, visibleBuckets, zoomViewport, type Viewport } from "./viewport";
@@ -403,6 +404,49 @@ function receiveShareLink(url: string) {
 		requestDraw();
 	}
 	trace.msg.log(hadLocal ? `Opened shared track ${shared.id}; local marks kept` : `Opened shared track ${shared.id} with its marks`);
+}
+
+/** Clone one of TIDAL's own context menu items into a new entry labelled `label`, placed beside its copy actions when present. */
+function addTrackShareMenuItem(contextMenu: Element, label: string, onClick: () => void) {
+	const template = contextMenu.querySelector('div[data-type="contextmenu-item"]');
+	if (template === null || template.parentElement === null) return;
+	const item = template.cloneNode(true) as HTMLElement;
+	const button = item.querySelector("button");
+	const text = item.querySelector("span");
+	if (button === null || text === null) return;
+	button.removeAttribute("data-test");
+	text.innerText = label;
+	button.addEventListener("click", (event) => {
+		event.preventDefault();
+		onClick();
+	});
+	const anchor = Array.from(contextMenu.querySelectorAll('div[data-type="contextmenu-item"]')).find((el) => /copy (track link|embed code)/i.test(el.textContent ?? ""));
+	if (anchor !== undefined && anchor.parentElement !== null) anchor.parentElement.insertBefore(item, anchor.nextSibling);
+	else template.parentElement.appendChild(item);
+}
+
+/** Add "Copy share link" to TIDAL's own track menu (the one with Copy track link / Copy embed code) for single tracks. */
+function initTrackShareMenu(unloads: Set<LunaUnload>) {
+	if (typeof ContextMenu?.onMediaItem !== "function") return;
+	ContextMenu.onMediaItem(unloads, ({ mediaCollection, contextMenu }) => {
+		const entries = (mediaCollection as { tMediaItems?: { item?: { id?: string | number } }[] }).tMediaItems;
+		if (entries?.length !== 1) return;
+		const id = String(entries[0]?.item?.id ?? "");
+		if (!/^[A-Za-z0-9]+$/.test(id)) return;
+		addTrackShareMenuItem(contextMenu, "Copy share link", () => {
+			const marks = marksStore.tracks[id];
+			const text = shareLinkText(id, marks, earliestMarkTime(marks));
+			if (text === undefined) {
+				trace.msg.log("Could not build a share link for this track");
+				return;
+			}
+			void copyText(text).then((ok) => {
+				if (ok) return;
+				console.log(`[WaveformSeekbar] share link: ${text}`);
+				trace.msg.log("Could not copy the share link; it was written to the console");
+			});
+		});
+	});
 }
 
 // After jumping to a mark, the player can report a position a moment behind it (seek latency),
@@ -1796,6 +1840,7 @@ unloads.add(() => {
 });
 
 MediaItem.onMediaTransition(unloads, (item) => setTrack(item));
+initTrackShareMenu(unloads);
 ipcRenderer.onOpenUrl(unloads, (url) => {
 	if (typeof url === "string") receiveShareLink(url);
 });
