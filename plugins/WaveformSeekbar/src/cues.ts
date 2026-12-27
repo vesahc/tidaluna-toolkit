@@ -831,6 +831,22 @@ export function collectMarkerLabels(tracks: Record<string, TrackMarks>): string[
 	return out.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
 }
 
+/** Pinned label presets offered in the label editors, ahead of labels already in use. */
+export const LABEL_PRESETS = ["intro", "drop", "break", "outro"] as const;
+
+/** Label autocomplete options: the pinned presets first, then existing labels not already listed (case-insensitive dedupe). */
+export function labelAutocompleteOptions(existing: Iterable<string>): string[] {
+	const out: string[] = [...LABEL_PRESETS];
+	const seen = new Set<string>(out);
+	for (const raw of existing) {
+		const label = raw.trim();
+		if (label === "" || seen.has(label.toLowerCase())) continue;
+		seen.add(label.toLowerCase());
+		out.push(label);
+	}
+	return out;
+}
+
 /** Rows matching every whitespace-separated token. Fields: `tag:`, `label:`, `artist:`, `title:`, `id:`, `genre:`, `key:`/`camelot:`, `compat:`, `bpm:`, `duration:`, `has:`, `added:`, `updated:`, `published:` and free text. */
 export function filterMarkedRows(rows: MarkedTrackRow[], query: string): MarkedTrackRow[] {
 	const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);

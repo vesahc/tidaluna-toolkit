@@ -39,7 +39,7 @@ and **hot cues** per track.
 - **Edit marks** — drag a notch to move its marker or hot cue (the label strip shows the
   time while dragging; nothing is saved until you drop it). Double-click a hot cue or marker to
   rename its label (Enter saves, Escape cancels, empty clears it; existing labels are suggested
-  via autocomplete). Marker and cue labels are searchable on the Marked tracks page with `label:` (and
+  via autocomplete, and a row of one-click presets `intro`, `drop`, `break`, `outro` sits under the input). Marker and cue labels are searchable on the Marked tracks page with `label:` (and
   plain text). `Cmd`/`Ctrl` + `Z`
   undoes a move, rename or nudge like any other edit.
 - **Marked tracks page** — Luna Settings has a **Marked tracks** tab (also reachable from the
@@ -49,7 +49,7 @@ and **hot cues** per track.
   chips (`1 · 0:42`, `M1 · 1:05`). Click a track to play it, or a chip to play and jump to
   that mark. Hot cue and marker chips have a label half (or show a small `✎` on hover when
   unlabelled): click it to rename inline on the page (Enter/blur saves, Escape cancels, empty
-  clears; existing labels autocomplete) — no need to hit the notch on the rail; rename on the
+  clears; existing labels autocomplete and one-click presets `intro`, `drop`, `break`, `outro` sit beside the input) — no need to hit the notch on the rail; rename on the
   rail still works too.
   Right-click a row → `Promote N markers to hot cues` turns the earliest markers
   into hot cues in the lowest free slots (never overwriting an occupied slot; a marker's label

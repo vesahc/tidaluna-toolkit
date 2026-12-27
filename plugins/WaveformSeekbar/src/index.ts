@@ -14,6 +14,8 @@ import {
 	nearestMark,
 	nearestMarkerIndex,
 	collectMarkerLabels,
+	LABEL_PRESETS,
+	labelAutocompleteOptions,
 	nextCheckpoint,
 	normalizeMarks,
 	normalizeTags,
@@ -1310,6 +1312,8 @@ let labelEditorTarget: { slot?: number; markerIndex?: number } | undefined;
 /** Shared datalist of existing marker labels, so renaming reuses earlier spellings. */
 let labelPool: HTMLDataListElement | undefined;
 const LABEL_POOL_ID = "waveform-seekbar-marker-label-pool";
+/** Quick-assign preset buttons shown under the rail label editor. */
+let labelPresetRow: HTMLElement | undefined;
 
 /** Close the label editor; `commit` saves the typed label, otherwise it is discarded. */
 function closeLabelEditor(commit: boolean) {
@@ -1320,6 +1324,8 @@ function closeLabelEditor(commit: boolean) {
 	labelEditorTarget = undefined;
 	labelPool?.remove();
 	labelPool = undefined;
+	labelPresetRow?.remove();
+	labelPresetRow = undefined;
 	if (input === undefined) return;
 	const value = input.value;
 	input.remove();
@@ -1370,10 +1376,10 @@ function openLabelEditor(glyph: MarkerGlyph) {
 	document.body.appendChild(input);
 	labelEditor = input;
 	labelEditorTarget = glyph.slot !== undefined ? { slot: glyph.slot } : { markerIndex: glyph.markerIndex };
-	// Suggest labels already used on other markers (autocomplete while typing)
+	// Suggest labels already used on other markers plus the pinned presets (autocomplete while typing)
 	const pool = document.createElement("datalist");
 	pool.id = LABEL_POOL_ID;
-	for (const label of collectMarkerLabels(marksStore.tracks)) {
+	for (const label of labelAutocompleteOptions(collectMarkerLabels(marksStore.tracks))) {
 		const option = document.createElement("option");
 		option.value = label;
 		pool.appendChild(option);
@@ -1389,6 +1395,41 @@ function openLabelEditor(glyph: MarkerGlyph) {
 		finished = true;
 		closeLabelEditor(commit);
 	};
+	// One-click presets under the input; mousedown keeps focus in the input so blur does not commit first
+	const presets = document.createElement("div");
+	Object.assign(presets.style, {
+		position: "fixed",
+		left: `${left}px`,
+		top: `${top + 24}px`,
+		display: "flex",
+		gap: "4px",
+		zIndex: "2147483001",
+	} as Partial<CSSStyleDeclaration>);
+	for (const preset of LABEL_PRESETS) {
+		const button = document.createElement("button");
+		button.type = "button";
+		button.textContent = preset;
+		button.title = `Label “${preset}”`;
+		Object.assign(button.style, {
+			height: "18px",
+			padding: "0 6px",
+			border: "1px solid rgba(128, 128, 128, 0.4)",
+			borderRadius: "999px",
+			background: "rgba(16, 20, 24, 0.96)",
+			color: "#ffffff",
+			font: "10px JetBrains Mono, ui-monospace, monospace",
+			opacity: "0.85",
+			cursor: "pointer",
+		} as Partial<CSSStyleDeclaration>);
+		button.addEventListener("mousedown", (event) => event.preventDefault());
+		button.addEventListener("click", () => {
+			input.value = preset;
+			finish(true);
+		});
+		presets.appendChild(button);
+	}
+	document.body.appendChild(presets);
+	labelPresetRow = presets;
 	input.addEventListener("keydown", (event) => {
 		event.stopPropagation();
 		if (event.key === "Enter") {

@@ -13,6 +13,8 @@ import {
 	parseTags,
 	sortMarkedRows,
 	filterSuggestions,
+	labelAutocompleteOptions,
+	LABEL_PRESETS,
 	type MarkedSort,
 	type MarkedTrackRow,
 	type SortDirection,
@@ -213,6 +215,8 @@ const styles = {
 		maxWidth: 140,
 	} as React.CSSProperties,
 	chipLabelInput: { ...controlStyle, fontFamily: mono, fontSize: 11, padding: "1px 7px", width: 130, borderRadius: 999 } as React.CSSProperties,
+	chipEditWrap: { display: "inline-flex", alignItems: "center", gap: 4, flexWrap: "wrap" } as React.CSSProperties,
+	labelPreset: { ...controlStyle, fontSize: 10, padding: "1px 6px", borderRadius: 999, opacity: 0.75, cursor: "pointer" } as React.CSSProperties,
 	rowMeta: { display: "inline-flex", alignItems: "baseline", gap: 2, flex: "0 0 auto", fontFamily: mono } as React.CSSProperties,
 	sep: { fontSize: 9, opacity: 0.5, margin: "0 3px", fontWeight: 400, lineHeight: 1 } as React.CSSProperties,
 	duration: { fontFamily: mono, fontSize: 12, opacity: 0.6, minWidth: 40, textAlign: "right", flex: "0 0 auto" } as React.CSSProperties,
@@ -520,9 +524,7 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 		.join("\n");
 	const pendingMeta = missing !== "";
 	const tagPool = Array.from(new Set(allRows.flatMap((row) => row.tags))).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
-	const labelPool = Array.from(new Set(allRows.flatMap((row) => row.chips.flatMap((chip) => (chip.label !== undefined && chip.label !== "" ? [chip.label] : []))))).sort((a, b) =>
-		a.localeCompare(b, undefined, { sensitivity: "base" }),
-	);
+	const labelPool = labelAutocompleteOptions(allRows.flatMap((row) => row.chips.flatMap((chip) => (chip.label !== undefined && chip.label !== "" ? [chip.label] : []))));
 	React.useEffect(() => {
 		if (missing === "") return;
 		const ids = missing.split("\n");
@@ -1442,29 +1444,46 @@ const LabelChip: React.FC<{ chip: TrackChip; onJump: () => void; onRename: (labe
 	};
 	if (editing) {
 		return (
-			<input
-				type="text"
-				autoFocus
-				list={MARKER_LABEL_POOL_ID}
-				maxLength={32}
-				value={draft}
-				placeholder="label"
-				aria-label={`Label for marker ${chip.badge}`}
-				style={styles.chipLabelInput}
-				onChange={(event) => setDraft(event.target.value)}
-				onKeyDown={(event) => {
-					event.stopPropagation();
-					if (event.key === "Enter") {
-						event.preventDefault();
-						commit();
-					} else if (event.key === "Escape") {
-						event.preventDefault();
+			<span style={styles.chipEditWrap}>
+				<input
+					type="text"
+					autoFocus
+					list={MARKER_LABEL_POOL_ID}
+					maxLength={32}
+					value={draft}
+					placeholder="label"
+					aria-label={`Label for marker ${chip.badge}`}
+					style={styles.chipLabelInput}
+					onChange={(event) => setDraft(event.target.value)}
+					onKeyDown={(event) => {
 						event.stopPropagation();
-						setEditing(false);
-					}
-				}}
-				onBlur={commit}
-			/>
+						if (event.key === "Enter") {
+							event.preventDefault();
+							commit();
+						} else if (event.key === "Escape") {
+							event.preventDefault();
+							event.stopPropagation();
+							setEditing(false);
+						}
+					}}
+					onBlur={commit}
+				/>
+				{LABEL_PRESETS.map((preset) => (
+					<button
+						key={preset}
+						type="button"
+						style={styles.labelPreset}
+						title={`Label ${chip.badge} “${preset}”`}
+						onMouseDown={(event) => event.preventDefault()}
+						onClick={() => {
+							if (preset !== label) onRename(preset);
+							setEditing(false);
+						}}
+					>
+						{preset}
+					</button>
+				))}
+			</span>
 		);
 	}
 	return (

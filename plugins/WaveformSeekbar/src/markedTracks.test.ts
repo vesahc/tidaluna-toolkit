@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addMarker, bpmColor, buildMarkedRows, camelotColor, camelotInRange, camelotOrder, collectMarkerLabels, compatibleCamelot, defaultSortDirection, emptyMarks, filterMarkedRows, filterSuggestions, keyDisplay, normalizeTags, parseCamelot, parseTags, rowSummary, setSlot, setSlotLabel, sortMarkedRows } from "./cues.ts";
+import { addMarker, bpmColor, buildMarkedRows, camelotColor, camelotInRange, camelotOrder, collectMarkerLabels, compatibleCamelot, defaultSortDirection, emptyMarks, filterMarkedRows, filterSuggestions, keyDisplay, LABEL_PRESETS, labelAutocompleteOptions, normalizeTags, parseCamelot, parseTags, rowSummary, setSlot, setSlotLabel, sortMarkedRows } from "./cues.ts";
 
 test("buildMarkedRows lists only tracks with marks, sorted by title, with sorted chips", () => {
 	let b = setSlot(emptyMarks(), 1, 42);
@@ -231,6 +231,12 @@ test("collectMarkerLabels dedupes case-insensitively and sorts", () => {
 	const c = addMarker(emptyMarks(), 4);
 	assert.deepEqual(collectMarkerLabels({ "1": a, "2": b, "3": c, "4": { slots: [], markers: [{ time: 1, label: "break" }] } }), ["break", "Drop", "intro"]);
 	assert.deepEqual(collectMarkerLabels({}), []);
+});
+
+test("labelAutocompleteOptions puts the presets first and dedupes used labels case-insensitively", () => {
+	assert.deepEqual(LABEL_PRESETS, ["intro", "drop", "break", "outro"]);
+	assert.deepEqual(labelAutocompleteOptions([]), ["intro", "drop", "break", "outro"]);
+	assert.deepEqual(labelAutocompleteOptions(["Drop", "Intro", "chorus", "vocal", " "]), ["intro", "drop", "break", "outro", "chorus", "vocal"]);
 });
 
 test("camelotColor and bpmColor give stable, distinct colours", () => {
