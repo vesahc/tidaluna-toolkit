@@ -786,6 +786,7 @@ function rowMatchesToken(row: MarkedTrackRow, token: string): boolean {
 					if (value === "markers") return row.chips.some((chip) => chip.kind === "marker");
 					if (value === "tags") return row.tags.length > 0;
 					if (value === "label" || value === "labels") return row.chips.some((chip) => (chip.label ?? "") !== "");
+					if (value === "unlabeled" || value === "unlabelled") return row.chips.length > 0 && !row.chips.some((chip) => (chip.label ?? "") !== "");
 					if (value === "key" || value === "camelot") return row.key !== undefined;
 					if (value === "bpm") return row.bpm !== undefined;
 					if (value === "genre") return row.genre !== undefined;
@@ -831,11 +832,23 @@ export function collectMarkerLabels(tracks: Record<string, TrackMarks>): string[
 	return out.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
 }
 
-/** Rows matching every whitespace-separated token. Fields: `tag:`, `label:`, `artist:`, `title:`, `id:`, `genre:`, `key:`/`camelot:`, `compat:`, `bpm:`, `duration:`, `has:`, `added:`, `updated:`, `published:` and free text. */
+/** Split a leading `-` or `!` negation prefix off a filter token. */
+function splitNegation(token: string): { negated: boolean; token: string } {
+	if (token.length > 1 && (token[0] === "-" || token[0] === "!")) return { negated: true, token: token.slice(1) };
+	return { negated: false, token };
+}
+
+/** Rows matching every whitespace-separated token. Prefix a token with `-` or `!` to negate it (e.g. `-has:label`). Fields: `tag:`, `label:`, `artist:`, `title:`, `id:`, `genre:`, `key:`/`camelot:`, `compat:`, `bpm:`, `duration:`, `has:`, `added:`, `updated:`, `published:` and free text. */
 export function filterMarkedRows(rows: MarkedTrackRow[], query: string): MarkedTrackRow[] {
 	const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
 	if (tokens.length === 0) return rows;
-	return rows.filter((row) => tokens.every((token) => rowMatchesToken(row, token)));
+	return rows.filter((row) =>
+		tokens.every((raw) => {
+			const { negated, token } = splitNegation(raw);
+			const matched = rowMatchesToken(row, token);
+			return negated ? !matched : matched;
+		}),
+	);
 }
 
 /** Distinct values for a filter field, for as-you-type suggestions. */
@@ -873,7 +886,7 @@ function fieldValues(rows: readonly MarkedTrackRow[], field: string): string[] {
 				if (row.bpm !== undefined) add(String(Math.round(row.bpm)));
 				break;
 			case "has":
-				for (const option of ["cues", "markers", "tags", "label", "key", "bpm", "genre", "published"]) add(option);
+				for (const option of ["cues", "markers", "tags", "label", "unlabeled", "key", "bpm", "genre", "published"]) add(option);
 				break;
 			default:
 				break;
@@ -888,21 +901,25 @@ const FILTER_FIELDS = ["tag", "label", "artist", "title", "id", "genre", "key", 
 /** Suggestion values for the token currently being typed (e.g. query "tag:b" -> ["tag:bass", ...], "ta" -> ["tag:"]); full input values for a datalist. */
 export function filterSuggestions(rows: readonly MarkedTrackRow[], query: string): string[] {
 	const match = /(\S*)$/.exec(query);
-	const token = match?.[1] ?? "";
+	const rawToken = match?.[1] ?? "";
+	const prefix = query.slice(0, query.length - rawToken.length);
+	// Suggestions keep a leading `-`/`!` negation prefix on the completed token
+	const negated = rawToken.length > 1 && (rawToken[0] === "-" || rawToken[0] === "!");
+	const token = negated ? rawToken.slice(1) : rawToken;
+	const negPrefix = negated ? rawToken[0]! : "";
 	const colon = token.indexOf(":");
-	const prefix = query.slice(0, query.length - token.length);
 	if (colon <= 0) {
 		const partial = token.toLowerCase();
 		if (partial === "") return [];
 		// Field names first ("ta" -> "tag:"), then values across the searchable fields ("ba" -> "tag:bass", "label:bass");
 		// prefix matches before values that merely contain the letters
-		const out: string[] = FILTER_FIELDS.filter((field) => field.startsWith(partial)).map((field) => `${prefix}${field}:`);
+		const out: string[] = FILTER_FIELDS.filter((field) => field.startsWith(partial)).map((field) => `${prefix}${negPrefix}${field}:`);
 		const contains: string[] = [];
 		for (const field of ["tag", "label", "artist", "title", "genre", "key", "bpm"]) {
 			for (const value of fieldValues(rows, field)) {
 				const lower = value.toLowerCase();
-				if (lower.startsWith(partial)) out.push(`${prefix}${field}:${value}`);
-				else if (lower.includes(partial)) contains.push(`${prefix}${field}:${value}`);
+				if (lower.startsWith(partial)) out.push(`${prefix}${negPrefix}${field}:${value}`);
+				else if (lower.includes(partial)) contains.push(`${prefix}${negPrefix}${field}:${value}`);
 			}
 		}
 		return [...out, ...contains].slice(0, 40);
@@ -912,7 +929,7 @@ export function filterSuggestions(rows: readonly MarkedTrackRow[], query: string
 	return fieldValues(rows, field)
 		.filter((value) => value.toLowerCase().startsWith(partial) || (partial !== "" && value.toLowerCase().includes(partial)))
 		.slice(0, 60)
-		.map((value) => `${prefix}${field}:${value}`);
+		.map((value) => `${prefix}${negPrefix}${field}:${value}`);
 }
 
 /** "3 cues · 5 markers" style summary for a row. */

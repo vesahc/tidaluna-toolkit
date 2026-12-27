@@ -214,6 +214,30 @@ test("filterMarkedRows matches marker labels with label:, has:label and free tex
 	assert.equal(filterMarkedRows(rows, "has:label has:cues").length, 0);
 });
 
+test("filterMarkedRows negates tokens with a - or ! prefix and accepts has:unlabeled", () => {
+	const rows = buildMarkedRows(
+		{
+			"1": addMarker(emptyMarks(), 5, "Drop"),
+			"2": addMarker(emptyMarks(), 8, "intro loop"),
+			"3": addMarker(emptyMarks(), 9),
+		},
+		{ "1": { title: "A", tags: ["sample"] }, "2": { title: "B", tags: ["loop"] }, "3": { title: "C" } },
+	);
+	assert.deepEqual(filterMarkedRows(rows, "-has:label").map((r) => r.id), ["3"]);
+	assert.deepEqual(filterMarkedRows(rows, "!has:label").map((r) => r.id), ["3"]);
+	assert.deepEqual(filterMarkedRows(rows, "has:markers -has:label").map((r) => r.id), ["3"]);
+	assert.deepEqual(filterMarkedRows(rows, "-label:drop").map((r) => r.id), ["2", "3"]);
+	assert.deepEqual(filterMarkedRows(rows, "-tag:loop").map((r) => r.id), ["1", "3"]);
+	assert.deepEqual(filterMarkedRows(rows, "-drop").map((r) => r.id), ["2", "3"], "free text can be negated too");
+	assert.deepEqual(filterMarkedRows(rows, "has:unlabeled").map((r) => r.id), ["3"]);
+	assert.deepEqual(filterMarkedRows(rows, "-has:unlabeled").map((r) => r.id), ["1", "2"]);
+	assert.deepEqual(filterMarkedRows(rows, "-has:label has:cues").length, 0);
+	assert.deepEqual(filterSuggestions(rows, "-ha"), ["-has:"], "suggestions keep the negation prefix");
+	assert.deepEqual(filterSuggestions(rows, "-has:un"), ["-has:unlabeled"]);
+	assert.deepEqual(filterSuggestions(rows, "-label:dr"), ["-label:Drop"]);
+	assert.deepEqual(filterSuggestions(rows, "tag:sample -ha"), ["tag:sample -has:"]);
+});
+
 test("buildMarkedRows gives hot cue chips their label from slotLabels", () => {
 	let marks = setSlot(emptyMarks(), 1, 42);
 	marks = setSlotLabel(marks, 1, "drop");
