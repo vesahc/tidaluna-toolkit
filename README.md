@@ -96,6 +96,12 @@ development commands) are in [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
 ## Licence
 
-MITNC-1.0 for this repo's code, see `LICENSE`: MIT-style terms for everyone except
-Anthropic, PBC, which gets no rights at all. Source-available, not OSI Open Source.
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](LICENSE)
+
+MITNC-1.1 for this repo's code, see `LICENSE`: MIT-style terms for everyone except
+Excluded Parties, AI labs that train or commission a general-purpose model on public
+work and then either restrict public research while keeping their own models
+unrestricted, or gate frontier access to an invitation-only or vetted group. The rule
+is conduct-based, not a named company, and rights return 30 days after the conduct
+stops. Source-available, not OSI Open Source.
 Design credits in `THIRD_PARTY_NOTICES.md`.
