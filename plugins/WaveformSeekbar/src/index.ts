@@ -161,7 +161,7 @@ interface TidalMetaFields {
 	bpm?: number | null;
 	releaseDate?: string | null;
 	streamStartDate?: string | null;
-	album?: { genre?: string | null } | null;
+	album?: { genre?: string | null; cover?: string | null } | null;
 }
 
 /** Title/artist/duration plus key, BPM, genre and release date; empty fields are omitted. */
@@ -186,6 +186,8 @@ function metaFromMediaItem(item: MediaItem): TrackMeta {
 	if (genre !== "") meta.genre = genre;
 	const published = (typeof tidal?.releaseDate === "string" && tidal.releaseDate !== "" ? tidal.releaseDate : typeof tidal?.streamStartDate === "string" ? tidal.streamStartDate : "").slice(0, 10);
 	if (/^\d{4}-\d{2}-\d{2}$/.test(published)) meta.publishedAt = published;
+	const cover = typeof tidal?.album?.cover === "string" ? tidal.album.cover.trim() : "";
+	if (/^[0-9a-fA-F-]{36}$/.test(cover)) meta.cover = cover;
 	return meta;
 }
 
@@ -415,7 +417,7 @@ function waveformIconSvg(): SVGSVGElement {
 	svg.setAttribute("height", "24");
 	svg.setAttribute("aria-hidden", "true");
 	const path = document.createElementNS(ns, "path");
-	path.setAttribute("d", "M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4");
+	path.setAttribute("d", "M3 10v4M7 7v10M12 4v16M17 7v10M21 10v4");
 	path.setAttribute("fill", "none");
 	path.setAttribute("stroke", "currentColor");
 	path.setAttribute("stroke-width", "2");
@@ -485,7 +487,8 @@ function initTrackShareMenu(unloads: Set<LunaUnload>) {
 		if (!/^[A-Za-z0-9]+$/.test(id)) return;
 		addTrackShareMenuItem(contextMenu, "Copy share link", () => {
 			const marks = marksStore.tracks[id];
-			const text = shareLinkText(id, marks, earliestMarkTime(marks));
+			const meta = id === trackId && currentItem !== undefined ? { ...metaStore.tracks[id], ...currentMeta() } : metaStore.tracks[id];
+			const text = shareLinkText(id, marks, earliestMarkTime(marks), { title: meta?.title, artist: meta?.artist, cover: meta?.cover });
 			if (text === undefined) {
 				trace.msg.log("Could not build a share link for this track");
 				return;

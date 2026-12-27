@@ -79,7 +79,8 @@ and **hot cues** per track.
   right-click a row on the Marked tracks page → `Copy share link` does the same. It copies one
   HTTPS link (`https://vesahc.github.io/tidaluna-toolkit/share/?d=...`) so chats such as Signal
   and Discord linkify it; the page in `docs/share/` (GitHub Pages, branch `main` folder `/docs`)
-  hands `tidaLuna://waveform-seekbar/share?...` to TIDAL and also offers a plain
+  hands `tidaLuna://waveform-seekbar/share?...` to TIDAL, shows the track's cover, title, artist
+  and its cues/markers from the link, and also offers a plain
   `tidal.com/track/<id>` link for people without the plugin. Opening it in TIDAL plays the track
   at its first cue or marker and keeps the shared marks when the track has none on this machine;
   existing local marks are left alone. `Copy cue text` copies the same cues and markers as

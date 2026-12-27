@@ -28,6 +28,27 @@ export interface SharedTrack {
 	/** Seconds to start playback at, when the link points at a cue or marker. */
 	at?: number;
 	marks: TrackMarks;
+	/** Optional display details for the share page card. */
+	info?: ShareTrackInfo;
+}
+
+/** Track details carried in the payload for the share page (never required to play or import the marks). */
+export interface ShareTrackInfo {
+	title?: string;
+	artist?: string;
+	/** TIDAL album cover id (UUID). */
+	cover?: string;
+}
+
+const MAX_INFO_TEXT = 120;
+const COVER_ID = /^[0-9a-fA-F-]{36}$/;
+
+function cleanInfo(info: ShareTrackInfo | undefined): ShareTrackInfo | undefined {
+	const out: ShareTrackInfo = {};
+	if (typeof info?.title === "string" && info.title.trim() !== "") out.title = info.title.trim().slice(0, MAX_INFO_TEXT);
+	if (typeof info?.artist === "string" && info.artist.trim() !== "") out.artist = info.artist.trim().slice(0, MAX_INFO_TEXT);
+	if (typeof info?.cover === "string" && COVER_ID.test(info.cover.trim())) out.cover = info.cover.trim();
+	return Object.keys(out).length > 0 ? out : undefined;
 }
 
 interface CompactMark {
@@ -39,6 +60,10 @@ interface CompactShare {
 	v: number;
 	id: string;
 	at?: number;
+	/** Optional track title, artist and cover id for the share page card. */
+	n?: string;
+	a?: string;
+	c?: string;
 	cues?: Record<string, CompactMark>;
 	markers?: CompactMark[];
 }
@@ -98,11 +123,15 @@ function fromBase64Url(value: string): string | undefined {
  * `tidaLuna://waveform-seekbar/share?d=...` in the browser so chat apps (Signal, Discord) linkify it.
  * Returns undefined for an invalid track id or when the encoded link would exceed {@link SHARE_LINK_MAX_LENGTH}.
  */
-export function encodeShareLink(id: string, marks: TrackMarks | undefined, at?: number): string | undefined {
+export function encodeShareLink(id: string, marks: TrackMarks | undefined, at?: number, info?: ShareTrackInfo): string | undefined {
 	if (!TRACK_ID.test(id)) return undefined;
 	const doc: CompactShare = { v: SHARE_FORMAT_VERSION, id };
 	const start = cleanTime(at);
 	if (start !== undefined) doc.at = start;
+	const details = cleanInfo(info);
+	if (details?.title !== undefined) doc.n = details.title;
+	if (details?.artist !== undefined) doc.a = details.artist;
+	if (details?.cover !== undefined) doc.c = details.cover;
 	const cues: Record<string, CompactMark> = {};
 	for (let slot = 1; slot <= SLOTS; slot++) {
 		const time = cleanTime(marks?.slots?.[slot - 1]);
@@ -195,10 +224,14 @@ export function decodeShareLink(url: string): SharedTrack | undefined {
 	const marks: TrackMarks = { slots, markers };
 	if (anyLabel) marks.slotLabels = labels;
 	const at = cleanTime(doc.at);
-	return at !== undefined ? { id: doc.id, at, marks } : { id: doc.id, marks };
+	const info = cleanInfo({ title: doc.n, artist: doc.a, cover: doc.c });
+	const shared: SharedTrack = { id: doc.id, marks };
+	if (at !== undefined) shared.at = at;
+	if (info !== undefined) shared.info = info;
+	return shared;
 }
 
 /** What `Copy share link` puts on the clipboard: the HTTPS bounce-page link. */
-export function shareLinkText(id: string, marks: TrackMarks | undefined, at?: number): string | undefined {
-	return encodeShareLink(id, marks, at);
+export function shareLinkText(id: string, marks: TrackMarks | undefined, at?: number, info?: ShareTrackInfo): string | undefined {
+	return encodeShareLink(id, marks, at, info);
 }

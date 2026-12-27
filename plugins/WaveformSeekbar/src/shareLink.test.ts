@@ -76,6 +76,18 @@ test("encodeShareLink and shareLinkText handle ids, empty marks and the single-l
 	assert.equal(decodeShareLink(text)!.marks.markers[0]!.label, "intro");
 });
 
+test("share links carry optional title, artist and cover details for the page card", () => {
+	const cover = "a1b2c3d4-e5f6-7890-abcd-ef1234567890";
+	const marks = addMarker(emptyMarks(), 8, "loop");
+	const link = encodeShareLink("555", marks, 8, { title: "  Lil Mama Bad As Hell  ", artist: "DJ Nate", cover })!;
+	const shared = decodeShareLink(link)!;
+	assert.deepEqual(shared.info, { title: "Lil Mama Bad As Hell", artist: "DJ Nate", cover });
+	assert.equal(decodeShareLink(encodeShareLink("555", marks)!)!.info, undefined, "no details block when none were given");
+	const bad = decodeShareLink(encodeShareLink("555", marks, 8, { title: "x".repeat(200), cover: "../evil" })!)!;
+	assert.equal(bad.info!.title!.length, 120, "titles are capped");
+	assert.equal(bad.info!.cover, undefined, "bad cover ids drop");
+});
+
 test("earliestMarkTime picks the earliest hot cue or marker", () => {
 	assert.equal(earliestMarkTime(undefined), undefined);
 	assert.equal(earliestMarkTime(emptyMarks()), undefined);

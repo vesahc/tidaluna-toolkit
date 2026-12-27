@@ -1090,7 +1090,8 @@ export const MarkedTracks: React.FC<MarkedTracksProps> = ({ onPlay, onClear, onS
 						onClick={() => {
 							const row = menu.row;
 							setMenu(undefined);
-							const text = shareLinkText(row.id, marksStore.tracks[row.id], row.chips[0]?.time);
+							const meta = metaStore.tracks[row.id];
+							const text = shareLinkText(row.id, marksStore.tracks[row.id], row.chips[0]?.time, { title: meta?.title, artist: meta?.artist, cover: meta?.cover });
 							if (text === undefined) {
 								setNotice("Could not build a share link for this track.");
 								return;
